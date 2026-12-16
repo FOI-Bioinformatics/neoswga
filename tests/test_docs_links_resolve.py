@@ -143,7 +143,11 @@ def test_the_sweep_sees_both_reference_shapes():
     assert _CODE_PATH.findall("the `README.md` at the root") == []
 
 
+_GIT_CALLS = []
+
+
 def _raise_file_not_found(*args, **kwargs):
+    _GIT_CALLS.append(args)
     raise FileNotFoundError("git")
 
 
@@ -176,9 +180,13 @@ def test_an_untracked_document_is_not_audited():
 
 
 def test_the_sweep_falls_back_when_git_is_unavailable(monkeypatch):
+    _GIT_CALLS.clear()
     monkeypatch.setattr(subprocess, "run", _raise_file_not_found)
+    listed = _markdown_files()
+    # Proves the git path was attempted (and failed), so what follows came from
+    # the fallback walk in any checkout, clean or not.
+    assert _GIT_CALLS, "the patched subprocess.run was never reached"
     expected = sorted(
         p for p in _ROOT.rglob("*.md") if ".git" not in p.parts and "node_modules" not in p.parts
     )
-    # The rglob walk, not the tracked set: it includes untracked documents.
-    assert _markdown_files() == expected
+    assert listed == expected
