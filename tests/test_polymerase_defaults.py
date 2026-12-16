@@ -125,8 +125,29 @@ def test_unknown_polymerase_falls_back_to_phi29_kmer_range(tmp_path):
     # Expect ValueError or graceful fallback; current implementation just
     # falls back to phi29 defaults. This asserts the fallback contract.
     try:
-        parameter.get_params(_mk_args(params_file))
+        try:
+            parameter.get_params(_mk_args(params_file))
+        except ValueError:
+            pytest.skip("Unknown polymerase raises — that's also an acceptable contract")
+        assert parameter.min_k == 6
+        assert parameter.max_k == 12
+    finally:
+        # The module globals must not outlive this test on either path.
+        parameter.reset_to_defaults()
+
+
+def test_an_unknown_polymerase_does_not_leak_into_the_next_test(tmp_path):
+    from neoswga.core import parameter
+    from neoswga.core.reaction_conditions import build_reaction_conditions
+
+    parameter.reset_to_defaults()
+    try:
+        parameter.get_params(
+            _mk_args(_write_params(tmp_path, extra={"polymerase": "custom_enzyme"}))
+        )
     except ValueError:
-        pytest.skip("Unknown polymerase raises — that's also an acceptable contract")
-    assert parameter.min_k == 6
-    assert parameter.max_k == 12
+        pass
+    finally:
+        parameter.reset_to_defaults()
+    # Whatever the contract, the module global must not survive the attempt.
+    build_reaction_conditions()
