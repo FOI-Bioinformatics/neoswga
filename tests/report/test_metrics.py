@@ -544,8 +544,8 @@ class TestOptimizerSummaryIngestion:
         assert metrics.coverage.gap_entropy == 2.1
         assert metrics.coverage.covered_bases == int(0.72 * 100000)
 
-    def test_coverage_without_summary_is_estimated(self, tmp_path):
-        """Without summary JSON, coverage is estimated and from_optimizer is False."""
+    def test_coverage_without_summary_is_unmeasured(self, tmp_path):
+        """Without summary JSON, coverage is None (not estimated) and total_bases is set."""
         csv_content = "sequence,fg_freq,bg_freq,tm,gini\nATCGATCG,0.001,0.00001,35.0,0.2\n"
         (tmp_path / "step4_improved_df.csv").write_text(csv_content)
         params = {"fg_size": 100000}
@@ -553,7 +553,8 @@ class TestOptimizerSummaryIngestion:
 
         metrics = collect_pipeline_metrics(str(tmp_path))
         assert metrics.coverage.from_optimizer is False
-        assert metrics.coverage.overall_coverage > 0  # estimated
+        assert metrics.coverage.overall_coverage is None
+        assert metrics.coverage.total_bases == 100000
 
     def test_an_unmeasured_gap_field_is_none_rather_than_zero(self):
         """Reverses a default deliberately, on 2026-09-21.

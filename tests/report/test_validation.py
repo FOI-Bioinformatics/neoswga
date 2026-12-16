@@ -45,7 +45,7 @@ class TestValidateMetricsCoverageSource:
     """Tests for coverage source warnings in validate_metrics()."""
 
     def test_estimated_coverage_warns(self):
-        """Estimated coverage (from_optimizer=False) produces a warning."""
+        """Coverage without an optimizer summary (from_optimizer=False) warns."""
         metrics = PipelineMetrics(
             results_dir="/tmp",
             generated_at="now",
@@ -68,7 +68,7 @@ class TestValidateMetricsCoverageSource:
         )
         result = validate_metrics(metrics)
         warning_msgs = [i.message for i in result.warnings]
-        assert any("estimated" in m.lower() for m in warning_msgs)
+        assert any("not measured" in m.lower() for m in warning_msgs)
 
     def test_measured_coverage_info(self):
         """Measured coverage (from_optimizer=True) produces an info message."""

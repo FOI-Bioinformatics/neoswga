@@ -291,18 +291,33 @@ def calculate_quality_grade(metrics: PipelineMetrics) -> QualityAssessment:
     components = []
 
     # Coverage (35%)
-    coverage = metrics.coverage.overall_coverage if metrics.coverage else 0
-    rating, score = _rate_value(coverage, COVERAGE_THRESHOLDS)
-    components.append(
-        GradeComponent(
-            name="Coverage",
-            weight=0.35,
-            raw_value=coverage,
-            normalized_score=score,
-            rating=rating,
-            description=f"{coverage:.1%} of target genome covered",
+    coverage = metrics.coverage.overall_coverage if metrics.coverage else None
+    if coverage is None:
+        # No optimizer summary: nothing measured coverage. It stays in the
+        # list, out of the composite.
+        components.append(
+            GradeComponent(
+                name="Coverage",
+                weight=0.35,
+                raw_value=float("nan"),
+                normalized_score=0.0,
+                rating="Not measured",
+                description="Not measured: no optimizer summary (run `neoswga optimize`)",
+                measured=False,
+            )
         )
-    )
+    else:
+        rating, score = _rate_value(coverage, COVERAGE_THRESHOLDS)
+        components.append(
+            GradeComponent(
+                name="Coverage",
+                weight=0.35,
+                raw_value=coverage,
+                normalized_score=score,
+                rating=rating,
+                description=f"{coverage:.1%} of target genome covered",
+            )
+        )
 
     # Specificity (30%)
     enrichment = metrics.specificity.enrichment_ratio if metrics.specificity else 0

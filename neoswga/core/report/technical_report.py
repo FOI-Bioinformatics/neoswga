@@ -934,7 +934,9 @@ def render_technical_report(data: TechnicalReportData, interactive: bool = False
     colors = get_grade_colors(quality.grade)
 
     # Calculate derived values
-    coverage_pct = metrics.coverage.overall_coverage * 100 if metrics.coverage else 0
+    coverage_value = metrics.coverage.overall_coverage if metrics.coverage else None
+    coverage_pct = coverage_value * 100 if coverage_value is not None else 0.0
+    coverage_display = f"{coverage_pct:.1f}%" if coverage_value is not None else "not measured"
     if metrics.coverage and metrics.coverage.from_optimizer:
         reach = metrics.coverage.extension_reach
         if reach:
@@ -946,9 +948,8 @@ def render_technical_report(data: TechnicalReportData, interactive: bool = False
             coverage_source_note = "Coverage source: Measured from primer binding positions."
     else:
         coverage_source_note = (
-            "Coverage source: Estimated from primer count "
-            "(~30 kb per primer; not a measured value). Run the optimizer "
-            "to obtain measured interval coverage."
+            "Coverage source: Not measured (no optimizer summary found). "
+            "Run `neoswga optimize` to obtain measured interval coverage."
         )
     total_sites = sum(p.fg_sites for p in metrics.primers)
     # Use 0 as default to indicate missing data, consistent with metrics.py
@@ -1177,6 +1178,7 @@ def render_technical_report(data: TechnicalReportData, interactive: bool = False
         + render_candidate_reach(data.candidate_reach),
         # Coverage
         coverage_pct=coverage_pct,
+        coverage_display=coverage_display,
         coverage_class=coverage_class,
         coverage_source_note=coverage_source_note,
         total_sites=total_sites,

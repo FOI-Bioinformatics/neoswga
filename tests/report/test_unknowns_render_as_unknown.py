@@ -75,7 +75,7 @@ def test_the_grade_leaves_an_unmeasured_uniformity_out():
     quality = calculate_quality_grade(_unmeasured_uniformity_metrics())
     uniformity = next(c for c in quality.components if c.name == "Uniformity")
     assert uniformity.rating == "Not measured"
-    measured = [c for c in quality.components if c.name != "Uniformity"]
+    measured = [c for c in quality.components if c.measured]
     expected = sum(c.weight * c.normalized_score for c in measured) / sum(
         c.weight for c in measured
     )
@@ -110,3 +110,72 @@ def test_the_json_report_writes_an_unmeasured_figure_as_null():
     uniformity = next(r for r in records if r["name"] == "Uniformity")
     assert uniformity["raw_value"] is None and uniformity["measured"] is False
     assert uniformity["normalized_score"] is None
+
+
+# --- Coverage with no optimizer summary (audit follow-up, task 5) -----------
+#
+# The fallback used to return n_primers x 30 kb / genome_length, which on a
+# real design was 0.284 where the measured figure was 0.733: an Acceptable
+# against a Critical grade, with coverage carrying 35% of the composite.
+
+
+def _run_without_summary(tmp_path):
+    """A results directory with primers and params but no optimizer summary."""
+    import shutil
+    from pathlib import Path
+
+    source = Path(__file__).parent / "fixtures" / "example_results"
+    run = tmp_path / "run"
+    shutil.copytree(source, run)
+    assert not list(run.glob("*summary*.json"))
+    return run
+
+
+def test_coverage_without_a_summary_is_unmeasured(tmp_path):
+    from neoswga.core.report.metrics import collect_pipeline_metrics
+
+    metrics = collect_pipeline_metrics(str(_run_without_summary(tmp_path)))
+    assert metrics.coverage.overall_coverage is None
+    assert metrics.coverage.from_optimizer is False
+    assert metrics.coverage.total_bases > 0
+
+
+def test_the_grade_leaves_unmeasured_coverage_out(tmp_path):
+    from neoswga.core.report.metrics import collect_pipeline_metrics
+
+    metrics = collect_pipeline_metrics(str(_run_without_summary(tmp_path)))
+    assessment = calculate_quality_grade(metrics)
+    coverage = next(c for c in assessment.components if c.name == "Coverage")
+    assert coverage.measured is False  # stays in the list, out of the composite
+    assert coverage.rating == "Not measured"
+    others = [c for c in assessment.components if c.measured]
+    expected = sum(c.weight * c.normalized_score for c in others) / sum(c.weight for c in others)
+    assert abs(assessment.composite_score - expected) < 1e-9
+    assert 0.0 <= assessment.composite_score <= 1.0
+
+
+def test_the_report_says_not_measured_rather_than_a_number(tmp_path):
+    from types import SimpleNamespace
+
+    from neoswga.cli.report import run_report
+    from neoswga.core.report.metrics import collect_pipeline_metrics
+
+    run = _run_without_summary(tmp_path)
+    metrics = collect_pipeline_metrics(str(run))
+    estimate = metrics.primer_count * 30000 / metrics.coverage.total_bases * 100
+    for level, name in (("summary", "report.html"), ("full", "technical_report.html")):
+        args = SimpleNamespace(
+            dir=str(run),
+            output=None,
+            format="html",
+            level=level,
+            quiet=True,
+            check=False,
+            interactive=False,
+        )
+        run_report(args)
+        html = (run / name).read_text().lower()
+        assert "not measured" in html, level
+        assert f"{estimate:.1f}%" not in html, level
+        assert "estimated (30 kb/primer)" not in html, level
+        assert "nan" not in html.replace("nanomolar", "").replace("nanopore", ""), level

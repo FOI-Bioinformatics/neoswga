@@ -424,7 +424,7 @@ EXECUTIVE_SUMMARY_TEMPLATE = """<!DOCTYPE html>
         <div class="metrics-grid">
             <div class="metric-card">
                 <div class="label">Coverage <span class="coverage-badge {coverage_badge_class}">{coverage_badge_label}</span></div>
-                <div class="value">{coverage_pct:.1f}%</div>
+                <div class="value">{coverage_display}</div>
                 <div class="progress-container">
                     <div class="progress-bar {coverage_progress_class}"
                          style="width: {coverage_pct:.0f}%"></div>
@@ -660,7 +660,8 @@ def render_executive_summary(summary: ExecutiveSummary, interactive: bool = Fals
     dimer_comp = _get_component_by_name(quality.components, "Dimer Risk")
 
     # Calculate display values
-    coverage_pct = coverage_comp.raw_value * 100 if coverage_comp else 0
+    coverage_measured = coverage_comp.measured if coverage_comp else True
+    coverage_pct = coverage_comp.raw_value * 100 if coverage_comp and coverage_measured else 0.0
     enrichment = specificity_comp.raw_value if specificity_comp else 0
     # `MAX_SELECTIVITY` (1e6) stands in for "no background binding was
     # detected", so printing it as "1000000x" claims a measurement that was
@@ -721,7 +722,7 @@ def render_executive_summary(summary: ExecutiveSummary, interactive: bool = Fals
         coverage_badge_label = f"Measured ({reach:,} bp reach)" if reach else "Measured"
         coverage_badge_class = "badge-measured"
     else:
-        coverage_badge_label = "Estimated (30 kb/primer)"
+        coverage_badge_label = "Not measured"
         coverage_badge_class = "badge-estimated"
 
     # Gap analysis section (all three statistics, with benchmark context)
@@ -776,6 +777,7 @@ def render_executive_summary(summary: ExecutiveSummary, interactive: bool = Fals
         composite_score=quality.composite_score,
         # Coverage
         coverage_pct=coverage_pct,
+        coverage_display=f"{coverage_pct:.1f}%" if coverage_measured else "not measured",
         coverage_rating=coverage_comp.rating if coverage_comp else "N/A",
         coverage_rating_class=get_rating_class(coverage_comp.rating if coverage_comp else ""),
         coverage_progress_class=get_progress_class(coverage_comp.rating if coverage_comp else ""),
