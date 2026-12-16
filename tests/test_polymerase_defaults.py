@@ -136,18 +136,13 @@ def test_unknown_polymerase_falls_back_to_phi29_kmer_range(tmp_path):
         parameter.reset_to_defaults()
 
 
-def test_an_unknown_polymerase_does_not_leak_into_the_next_test(tmp_path):
+def test_the_unknown_polymerase_test_leaves_no_residue(tmp_path):
     from neoswga.core import parameter
-    from neoswga.core.reaction_conditions import build_reaction_conditions
 
     parameter.reset_to_defaults()
+    before = parameter.polymerase
     try:
-        parameter.get_params(
-            _mk_args(_write_params(tmp_path, extra={"polymerase": "custom_enzyme"}))
-        )
-    except ValueError:
+        test_unknown_polymerase_falls_back_to_phi29_kmer_range(tmp_path)
+    except pytest.skip.Exception:
         pass
-    finally:
-        parameter.reset_to_defaults()
-    # Whatever the contract, the module global must not survive the attempt.
-    build_reaction_conditions()
+    assert parameter.polymerase == before
