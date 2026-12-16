@@ -12,13 +12,14 @@ import csv
 import json
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from neoswga.core import quality_thresholds as _thresholds
 from neoswga.core.delivered_set import DEFAULT_SET_INDEX, read_delivered_set
+from neoswga.core.selectivity import MAX_SELECTIVITY
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,8 @@ class ResultsReport:
     next_steps: list[str]
     warnings: list[str]
     enrichment_estimate: dict[str, Any] | None = None
+    # Facts shown beside the metrics that are not rated (not problems).
+    notes: list[str] = field(default_factory=list)
 
 
 def _blurb(thresholds, fmt):
@@ -328,7 +331,14 @@ class ResultsInterpreter:
 
         # Assess enrichment
         enrichment = self._calculate_enrichment(primers)
-        if enrichment is not None:
+        notes: list[str] = []
+        if enrichment is not None and enrichment >= MAX_SELECTIVITY:
+            # MAX_SELECTIVITY stands in for "unbounded" when no background
+            # binding was found. It is not a measured fold-enrichment, so it
+            # is stated as a fact and kept out of the rating (same convention
+            # as condition_sweep).
+            notes.append("No background binding detected; enrichment ratio is undefined")
+        elif enrichment is not None:
             rating = rate_metric(enrichment, ENRICHMENT_THRESHOLDS)
             assessments.append(
                 MetricAssessment(
@@ -419,6 +429,7 @@ class ResultsInterpreter:
             next_steps=next_steps,
             warnings=warnings,
             enrichment_estimate=enrichment_estimate,
+            notes=notes,
         )
 
     def _load_step4_results(self) -> list[dict]:
@@ -477,6 +488,11 @@ class ResultsInterpreter:
     def _calculate_enrichment(self, primers: list[dict]) -> float | None:
         """Enrichment as `neoswga report` grades it: the site-density ratio.
 
+        Producers: the run summary (`selectivity_density`, step 4) first; the
+        row keys below serve other producers, e.g. step 3 rows when `optimize`
+        has not run. A value at or above MAX_SELECTIVITY means no background
+        binding and is returned as is; the caller must not rate it.
+
         Step 4 writes no enrichment column; `selectivity_density` lives in the
         run summary. The row keys are a fallback for other producers. A zero
         background gives an undefined ratio, which is `None`, not infinity.
@@ -513,6 +529,9 @@ class ResultsInterpreter:
         Step 4 writes `gap_gini` and `coverage_uniformity` (the same Gini of
         gap sizes). The older names are kept as a fallback.
         """
+        # gap_gini and coverage_uniformity hold the same value (step 4 writes
+        # one Gini under two names), so falling through is safe. `gini` is the
+        # step 3 column, read when `optimize` has not run.
         for key in ["gap_gini", "coverage_uniformity", "gini", "gini_index", "uniformity"]:
             values = self._measured(primers, key)
             if values:
@@ -719,6 +738,9 @@ class ResultsInterpreter:
                 print(f"  Rating: {assessment.rating.value}")
                 print(f"  Context: {assessment.context}")
                 print(f"  Thresholds: {assessment.threshold_info}")
+
+        for note in report.notes:
+            print(f"\nNote: {note}")
 
         if report.warnings:
             print("\n--- Warnings ---")

@@ -2,7 +2,6 @@
 
 import csv
 import json
-import math
 
 import pytest
 
@@ -679,10 +678,13 @@ def test_an_unparseable_summary_means_enrichment_is_not_rated(tmp_path):
     assert ResultsInterpreter(str(tmp_path))._calculate_enrichment(_rows(tmp_path)) is None
 
 
-def test_a_zero_background_is_not_an_infinite_enrichment(tmp_path):
-    _real_run(tmp_path, selectivity_density=None, total_bg_sites=0)
-    value = ResultsInterpreter(str(tmp_path))._calculate_enrichment(_rows(tmp_path))
-    assert value is None or math.isfinite(value)
+def test_a_zero_background_is_not_rated_as_a_fold_enrichment(tmp_path):
+    from neoswga.core.selectivity import MAX_SELECTIVITY
+
+    _real_run(tmp_path, selectivity_density=MAX_SELECTIVITY, total_bg_sites=0)
+    report = ResultsInterpreter(str(tmp_path)).analyze()
+    assert "Enrichment Ratio" not in {a.name for a in report.assessments}
+    assert any("No background binding" in n for n in report.notes)
 
 
 def test_the_two_commands_do_not_contradict_each_other(tmp_path):
