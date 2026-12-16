@@ -1,9 +1,9 @@
 """`max_sets` defaults to the one set every consumer reads.
 
-`export`, `interpret` and `report` read set 0 by default. Alternatives cost
-about three times the primary search (measured: 82.3 s at 5, 22.9 s at 1, set 0
-identical), so the default asks for one and a larger value is an explicit
-request that still works.
+`export`, `interpret` and `report` read set 0 by default. On one measured
+design, five sets took 82.3 s against 22.9 s for one, with set 0 identical, so
+the default asks for one and a larger value is an explicit request that still
+works.
 """
 
 import json
@@ -39,6 +39,8 @@ def test_the_default_asks_for_one_set():
 
 
 def test_params_json_still_wins():
+    # Request value only; that alternatives are still produced is covered by
+    # tests/test_alternative_primer_sets.py.
     assert resolve_design_request(_params(max_sets=5)).max_sets == 5
 
 
@@ -50,8 +52,17 @@ def test_every_reader_agrees_on_the_default():
     } == {1}
 
 
-def test_parameter_module_default_is_one():
-    import inspect
+def test_parameter_module_default_is_one(tmp_path, monkeypatch):
+    class _Args:
+        def __getattr__(self, name):
+            return None
 
-    src = inspect.getsource(parameter)
-    assert 'globals().get("max_sets", 1)' in src
+    (tmp_path / "fg.fna").write_text(">fg\n" + "ACGT" * 50 + "\n")
+    params_file = tmp_path / "params.json"
+    params_file.write_text(
+        json.dumps({"fg_genomes": ["fg.fna"], "fg_prefixes": ["fg"], "data_dir": "./"})
+    )
+    monkeypatch.chdir(tmp_path)
+    args = _Args()
+    args.json_file = str(params_file)
+    assert parameter.get_params(args)["max_sets"] == 1

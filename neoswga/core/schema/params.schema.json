@@ -454,7 +454,7 @@
     },
     "max_sets": {
       "type": "integer",
-      "description": "Number of alternative primer sets to search for. The default, 1, delivers the primary set only. export, interpret and report read set 0 by default, and each further alternative costs roughly three times the primary search (82.3 s at 5 against 22.9 s at 1 on one measured design, set 0 identical).",
+      "description": "Number of alternative primer sets to search for. The default, 1, delivers the primary set only. export, interpret and report read set 0 by default, and on one measured design five sets took about 3.6 times as long as one (82.3 s against 22.9 s, set 0 identical).",
       "minimum": 1,
       "maximum": 100,
       "default": 1
