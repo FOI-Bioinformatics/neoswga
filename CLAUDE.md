@@ -73,8 +73,9 @@ Files in `data_dir`:
 - `step2_df.csv`, `filter_stats.json`: the shortlist and the per-stage funnel.
 - `step3_df.csv`: the candidate pool in a deterministic order. It carries no
   amplification score since 2026-09-05.
-- `step4_improved_df.csv`: up to `max_sets` ALTERNATIVE sets, numbered by
-  `set_index`. Set 0 is the one the summary describes (Known Issue 19).
+- `step4_improved_df.csv`: up to `max_sets` ALTERNATIVE sets (default 1, so
+  set 0 only, since 2026-12-16), numbered by `set_index`. Set 0 is the one the
+  summary describes (Known Issue 19).
 - `step4_improved_df_summary.json`: the authoritative optimizer metrics the
   report reads.
 - `*_positions.h5`: one per prefix and k. Keys are never canonicalised. An
@@ -200,7 +201,7 @@ measurements: implementation-notes.md.
   maximum 7), `allow_dimer_relaxation` (false), `max_dimer_dg` (unset; can only
   tighten the screen — consulted only for pairs the base-pair screen already
   cleared, and evaluated at the REACTION temperature, not 37 C. Every method
-  honours it; `clique` only since 2026-10-26), `max_sets` (5), `iterations` (8; bounds the search for
+  honours it; `clique` only since 2026-10-26), `max_sets` (1; was 5 until 2026-12-16), `iterations` (8; bounds the search for
   alternatives, not the primary selection), `coverage_metric`,
   `min_per_target_coverage` (a panel limit since 2026-10-02: read against
   `worst_target_coverage`, the record-confined minimum over targets, and

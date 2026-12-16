@@ -156,7 +156,7 @@ neoswga export -d ./results/ -o ./order/ -j params.json --project MyPathogen
 ### Which set is exported, and when export refuses
 
 `step4_improved_df.csv` can hold several primer sets, numbered by `set_index`
-(up to `max_sets`, default 5). They are alternative answers to the same
+(up to `max_sets`, default 1; set it above 1 to ask for alternatives). They are alternative answers to the same
 design, each found by excluding the primers already chosen. They are not
 additions to one another and are never pooled: oligos from different sets
 were not screened against each other for dimers.

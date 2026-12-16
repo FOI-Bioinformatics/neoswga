@@ -763,7 +763,7 @@ def resolve_design_request(params: Mapping[str, Any]) -> DesignRequest:
         fixed_oligos=fixed,
         excluded_oligos=excluded,
         target_size=target_size,
-        max_sets=int(params.get("max_sets", 5)),
+        max_sets=int(params.get("max_sets", 1)),
         max_dimer_bp=int(params.get("max_dimer_bp", 3)),
         max_self_dimer_bp=int(params.get("max_self_dimer_bp", 4)),
         max_dimer_dg=params.get("max_dimer_dg"),

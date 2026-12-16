@@ -1,6 +1,6 @@
 """Which of the alternative primer sets a command is talking about.
 
-`step4_improved_df.csv` holds up to `max_sets` (default 5) primer sets, one per
+`step4_improved_df.csv` holds up to `max_sets` (default 1) primer sets, one per
 `set_index`, and they are ALTERNATIVES: each is found by excluding the primers
 already chosen and selecting again, so set 0 and set 1 are two answers to the
 same question rather than two halves of one answer. Set 0 is the one

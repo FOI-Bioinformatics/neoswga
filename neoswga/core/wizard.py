@@ -627,7 +627,7 @@ class SetupWizard:
             "target_set_size": self.user_overrides.get("num_primers", 6),
             "optimization_method": self.user_overrides.get("optimization_method", "hybrid"),
             "iterations": 8,
-            "max_sets": 5,
+            "max_sets": 1,
             # Execution
             "cpus": 4,
             "verbose": True,

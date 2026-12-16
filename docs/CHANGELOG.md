@@ -4,6 +4,14 @@ All notable changes to NeoSWGA are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **`max_sets` defaults to 1 (was 5).** `export`, `interpret` and `report` read
+  set 0, so the default spent most of `optimize` on alternatives they ignore.
+  On wMel against Drosophila (k=12, 12 primers, hybrid) `optimize` took 22.9 s
+  at 1 and 82.3 s at 5, and set 0 was byte-identical. Set `max_sets` in
+  params.json to ask for alternatives; a params file that sets it is unchanged.
+
 ### The configured reaction now reaches the optimizer
 
 #### FIXED — action may be needed on designs produced before 2026-10-26

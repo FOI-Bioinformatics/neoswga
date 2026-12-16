@@ -1774,7 +1774,7 @@ relatively.
   `constraints_from_parameter` returns `None` and there is no object to
   misdescribe.
 
-- `max_sets`: How many distinct primer sets to offer, best first (default: 5).
+- `max_sets`: How many distinct primer sets to offer, best first (default: 1 since 2026-12-16; 5 before. A plain `optimize` took 22.9 s at 1 and 82.3 s at 5 on wMel against Drosophila, set 0 identical).
   Alternatives are found by excluding the primers already chosen and selecting
   again, so each is a different set rather than a reordering. They are numbered
   in the `set_index` column of `step4_improved_df.csv`; set 0 is the one the

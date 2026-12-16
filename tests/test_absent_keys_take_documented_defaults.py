@@ -21,7 +21,7 @@ DOCUMENTED = {
     "max_bg_freq": 5e-6,
     "max_gini": 0.7,
     "max_primer": 500,
-    "max_sets": 5,
+    "max_sets": 1,
     "iterations": 8,
     "cpus": 1,
 }
