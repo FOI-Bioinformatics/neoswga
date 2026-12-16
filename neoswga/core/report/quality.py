@@ -197,7 +197,24 @@ def _generate_recommendation(
                 "Primer-dimer interactions detected. " "Monitor amplification efficiency."
             )
 
-    if grade == QualityGrade.A:
+    # An axis nobody measured must not be spoken for. The composite is formed
+    # over the measured components only (the renormalisation is correct), and
+    # the text says so and names what is missing.
+    unmeasured = [c for c in components if not c.measured]
+    for comp in unmeasured:
+        considerations.append(
+            f"{comp.name} was not measured ({comp.weight:.0%} of the weight); "
+            "the grade does not reflect it."
+        )
+
+    if grade == QualityGrade.A and unmeasured:
+        short_rec = "PROCEED TO SYNTHESIS"
+        detailed = (
+            "The measured components of this primer set perform well. "
+            "Specificity and the other measured properties suggest efficient "
+            "selective amplification of target DNA."
+        )
+    elif grade == QualityGrade.A:
         short_rec = "PROCEED TO SYNTHESIS"
         detailed = (
             "This primer set demonstrates excellent performance across all metrics. "
@@ -227,6 +244,14 @@ def _generate_recommendation(
         detailed = (
             "This primer set has critical quality issues and is not suitable "
             "for SWGA. Review parameters and genome suitability."
+        )
+
+    if unmeasured:
+        excluded = sum(c.weight for c in unmeasured)
+        detailed += (
+            " The composite was formed over the measured components only "
+            f"({', '.join(c.name for c in unmeasured)} excluded, "
+            f"{excluded:.0%} of the weight)."
         )
 
     return short_rec, detailed, considerations

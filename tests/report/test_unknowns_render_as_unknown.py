@@ -220,3 +220,68 @@ def test_the_radar_with_nothing_measured_is_empty():
     assert render_component_radar(_components(unmeasured=tuple(names))) == ""
     # Too few measured spokes make a degenerate polygon.
     assert render_component_radar(_components(unmeasured=tuple(names[:3]))) == ""
+
+
+# Final review, 2026-12-16: the grade text and the badge spoke for an axis
+# nobody measured.
+
+
+def _good_metrics_without_coverage():
+    from neoswga.core.report.metrics import (
+        CoverageMetrics,
+        SpecificityMetrics,
+        ThermodynamicMetrics,
+    )
+
+    metrics = PipelineMetrics(primer_count=6)
+    metrics.coverage = CoverageMetrics(overall_coverage=None)
+    metrics.specificity = SpecificityMetrics(enrichment_ratio=900.0)
+    metrics.thermodynamics = ThermodynamicMetrics(tm_range=2.0)
+    return metrics
+
+
+def test_an_unmeasured_axis_is_named_in_the_considerations():
+    quality = calculate_quality_grade(_good_metrics_without_coverage())
+    unmeasured = [c for c in quality.components if not c.measured]
+    assert unmeasured, "fixture must leave at least one axis unmeasured"
+    text = " ".join(quality.considerations)
+    for comp in unmeasured:
+        assert comp.name in text
+        assert f"{comp.weight:.0%}" in text
+
+
+def test_the_grade_detail_does_not_claim_all_metrics_when_one_is_missing():
+    quality = calculate_quality_grade(_good_metrics_without_coverage())
+    detail = quality.recommendation_details.lower()
+    assert "across all metrics" not in detail
+    assert "predicted coverage" not in detail
+    assert "measured components only" in detail
+
+
+def test_a_fully_measured_grade_has_no_unmeasured_consideration():
+    quality = calculate_quality_grade(_unmeasured_uniformity_metrics())
+    assert any("Uniformity" in c for c in quality.considerations)
+    metrics = _good_metrics_without_coverage()
+    from neoswga.core.report.metrics import CoverageMetrics
+
+    metrics.coverage = CoverageMetrics(overall_coverage=0.9, from_optimizer=True)
+    full = calculate_quality_grade(metrics)
+    assert not any("not measured" in c.lower() for c in full.considerations)
+    assert "measured components only" not in full.recommendation_details.lower()
+
+
+def test_the_coverage_badge_follows_the_value_not_the_flag():
+    from neoswga.core.report.executive_summary import ExecutiveSummary, render_executive_summary
+    from neoswga.core.report.metrics import CoverageMetrics
+
+    metrics = _good_metrics_without_coverage()
+    metrics.coverage = CoverageMetrics(
+        overall_coverage=None, from_optimizer=True, extension_reach=3000
+    )
+    html = render_executive_summary(
+        ExecutiveSummary(metrics, calculate_quality_grade(metrics), "now")
+    )
+    assert "not measured" in html
+    assert "coverage-badge badge-measured" not in html
+    assert "coverage-badge badge-not-measured" in html
+    assert "Measured (3,000 bp reach)" not in html

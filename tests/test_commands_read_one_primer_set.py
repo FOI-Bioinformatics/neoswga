@@ -1,7 +1,8 @@
 """The four readers of step4_improved_df.csv must each mean ONE set.
 
-`max_sets` defaults to 5, and `collect_alternative_sets` finds each one by
-excluding the primers already chosen and selecting again. So the rows of
+`max_sets` defaults to 1 (it was 5 until 2026-12-16). When it is above 1,
+`collect_alternative_sets` finds each alternative by excluding the primers
+already chosen and selecting again. So the rows of
 `step4_improved_df.csv` are alternatives: set 0 and set 1 are two answers to
 the same design, not two halves of one.
 

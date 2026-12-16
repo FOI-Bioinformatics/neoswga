@@ -205,7 +205,7 @@ EXECUTIVE_SUMMARY_TEMPLATE = """<!DOCTYPE html>
         }}
 
         .badge-measured {{ background: #48bb78; color: white; }}
-        .badge-estimated {{ background: #ecc94b; color: #744210; }}
+        .badge-not-measured {{ background: #ecc94b; color: #744210; }}
 
         .gap-analysis {{
             padding: 16px 30px;
@@ -636,6 +636,19 @@ def _enrichment_aggregate_label(metrics) -> str:
     )
 
 
+def _coverage_badge(coverage) -> tuple[str, str]:
+    """(label, css class) for the coverage badge.
+
+    Keyed on the value: an assessment can carry the field as unavailable, with
+    `from_optimizer` set and no figure, and that must not read as measured.
+    """
+    if coverage is not None and coverage.overall_coverage is not None and coverage.from_optimizer:
+        reach = coverage.extension_reach
+        label = f"Measured ({reach:,} bp reach)" if reach else "Measured"
+        return label, "badge-measured"
+    return "Not measured", "badge-not-measured"
+
+
 def render_executive_summary(summary: ExecutiveSummary, interactive: bool = False) -> str:
     """
     Render executive summary to HTML.
@@ -715,15 +728,7 @@ def render_executive_summary(summary: ExecutiveSummary, interactive: bool = Fals
         )
     )
 
-    # Coverage source badge
-    from_optimizer = metrics.coverage is not None and metrics.coverage.from_optimizer
-    if from_optimizer:
-        reach = metrics.coverage.extension_reach if metrics.coverage else None
-        coverage_badge_label = f"Measured ({reach:,} bp reach)" if reach else "Measured"
-        coverage_badge_class = "badge-measured"
-    else:
-        coverage_badge_label = "Not measured"
-        coverage_badge_class = "badge-estimated"
+    coverage_badge_label, coverage_badge_class = _coverage_badge(metrics.coverage)
 
     # Gap analysis section (all three statistics, with benchmark context)
     gap_analysis_html = _render_gap_analysis(metrics.coverage)

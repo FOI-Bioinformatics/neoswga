@@ -155,7 +155,7 @@ class TestE2EReportGeneration:
         html = render_executive_summary(summary)
 
         assert "Not measured" in html
-        assert "badge-estimated" in html
+        assert "badge-not-measured" in html
 
     def test_coverage_badge_measured_when_from_optimizer(self, example_results_dir):
         """Coverage badge shows 'Measured' when coverage is from optimizer."""

@@ -696,3 +696,24 @@ def test_the_two_commands_do_not_contradict_each_other(tmp_path):
         interpreted.recommendation.startswith("Ready for synthesis")
         and graded.grade in (QualityGrade.D, QualityGrade.F)
     )
+
+
+def test_an_unmeasured_axis_is_announced_not_dropped(tmp_path, capsys):
+    _real_run(tmp_path, gap_gini=None, summary=False)
+    interpreter = ResultsInterpreter(str(tmp_path))
+    report = interpreter.analyze()
+    names = {a.name for a in report.assessments}
+    assert "Binding Uniformity" not in names
+    assert "Enrichment Ratio" not in names
+    notes = " ".join(report.notes)
+    assert "Binding uniformity was not measured" in notes
+    assert "Enrichment was not measured" in notes
+    assert f"{len(report.assessments)} of 4" in report.recommendation
+    interpreter.print_report(report)
+    assert "Binding uniformity was not measured" in capsys.readouterr().out
+
+
+def test_a_fully_measured_run_has_no_unmeasured_note(tmp_path):
+    _real_run(tmp_path)
+    report = ResultsInterpreter(str(tmp_path)).analyze()
+    assert not any("not measured" in n for n in report.notes)

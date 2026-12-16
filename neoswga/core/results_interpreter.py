@@ -329,9 +329,15 @@ class ResultsInterpreter:
             if rating in (QualityRating.POOR, QualityRating.CRITICAL):
                 warnings.append("Low coverage may result in amplification gaps")
 
+        # An axis that could not be measured is announced, not dropped, and
+        # stays out of the rating (same convention as `report`).
+        notes: list[str] = []
+        n_axes = 4  # coverage, enrichment, uniformity, dimer risk
+        if coverage is None:
+            notes.append("Genome coverage was not measured; it is not part of the rating.")
+
         # Assess enrichment
         enrichment = self._calculate_enrichment(primers)
-        notes: list[str] = []
         if enrichment is not None and enrichment >= MAX_SELECTIVITY:
             # MAX_SELECTIVITY stands in for "unbounded" when no background
             # binding was found. It is not a measured fold-enrichment, so it
@@ -353,9 +359,20 @@ class ResultsInterpreter:
             if rating in (QualityRating.POOR, QualityRating.CRITICAL):
                 warnings.append("Low enrichment may result in high background")
 
+        if enrichment is None:
+            notes.append(
+                "Enrichment was not measured (no optimizer summary with a "
+                "background figure); it is not part of the rating."
+            )
+
         # Assess uniformity
         uniformity = self._calculate_uniformity(primers)
-        if uniformity is not None:
+        if uniformity is None:
+            notes.append(
+                "Binding uniformity was not measured because no primer has enough "
+                "sites for a Gini index; it is not part of the rating."
+            )
+        else:
             rating = rate_metric(uniformity, UNIFORMITY_THRESHOLDS, lower_is_better=True)
             assessments.append(
                 MetricAssessment(
@@ -420,6 +437,11 @@ class ResultsInterpreter:
 
         # Generate recommendation and next steps
         recommendation, next_steps = self._generate_recommendation(overall, warnings)
+        if len(assessments) < n_axes:
+            recommendation += (
+                f" The rating was formed from {len(assessments)} of {n_axes} axes; "
+                "see the notes for what was not measured."
+            )
 
         return ResultsReport(
             primer_count=len(primers),
