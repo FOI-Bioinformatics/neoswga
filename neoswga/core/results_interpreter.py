@@ -9,7 +9,9 @@ Analyzes pipeline output files and provides:
 """
 
 import csv
+import json
 import logging
+import math
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -192,6 +194,23 @@ class ResultsInterpreter:
         # and unreliable, and that the pool broke its own dimer threshold.
         # `neoswga report` reads it and renders the warnings; this did not.
         self.validation_file = self.results_dir / "step4_improved_df_validation.json"
+        # The optimizer's measured set-level metrics. `neoswga report` grades
+        # enrichment from `selectivity_density` in this file's `metrics`
+        # object, so this command reads the same source.
+        self.summary_file = self.results_dir / "step4_improved_df_summary.json"
+
+    def _summary_metrics(self) -> dict[str, Any]:
+        """The `metrics` object of the run summary; empty when unavailable."""
+        if not self.summary_file.exists():
+            return {}
+        try:
+            with open(self.summary_file, encoding="utf-8") as handle:
+                payload = json.load(handle)
+        except (OSError, ValueError) as exc:
+            logger.debug(f"Could not read {self.summary_file}: {exc}")
+            return {}
+        metrics = payload.get("metrics") if isinstance(payload, dict) else None
+        return metrics if isinstance(metrics, dict) else {}
 
     def _validator_warnings(self) -> list[str]:
         """Human-readable findings the optimizer recorded about this set."""
@@ -438,41 +457,65 @@ class ResultsInterpreter:
 
         return None
 
+    @staticmethod
+    def _measured(primers: list[dict], key: str) -> list[float]:
+        """Finite numeric values of `key`; absent, empty and non-numeric cells
+        are unmeasured and skipped, while a measured 0.0 is kept."""
+        values = []
+        for p in primers:
+            raw = p.get(key)
+            if raw is None or (isinstance(raw, str) and not raw.strip()):
+                continue
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(value):
+                values.append(value)
+        return values
+
     def _calculate_enrichment(self, primers: list[dict]) -> float | None:
-        """Calculate enrichment ratio from primer data."""
-        # Look for enrichment field
+        """Enrichment as `neoswga report` grades it: the site-density ratio.
+
+        Step 4 writes no enrichment column; `selectivity_density` lives in the
+        run summary. The row keys are a fallback for other producers. A zero
+        background gives an undefined ratio, which is `None`, not infinity.
+        """
+        density = self._summary_metrics().get("selectivity_density")
+        if density is not None and not isinstance(density, bool):
+            try:
+                value = float(density)
+            except (TypeError, ValueError):
+                value = None
+            if value is not None and math.isfinite(value):
+                return value
+
         for key in ["enrichment", "enrichment_ratio", "fg_bg_ratio"]:
-            values = [float(p.get(key, 0)) for p in primers if key in p]
+            values = self._measured(primers, key)
             if values:
                 return sum(values) / len(values)  # Average enrichment
 
-        # Calculate from fg_freq and bg_freq
-        try:
-            fg_freqs = [float(p.get("fg_freq", 0)) for p in primers]
-            bg_freqs = [float(p.get("bg_freq", 0)) for p in primers]
-
-            # Filter out zero/near-zero background values to avoid division by zero
-            valid_pairs = [
-                (fg, bg) for fg, bg in zip(fg_freqs, bg_freqs, strict=True) if bg > 1e-10
-            ]
-
-            if valid_pairs:
-                ratios = [fg / bg for fg, bg in valid_pairs]
-                return sum(ratios) / len(ratios)
-            elif any(fg > 0 for fg in fg_freqs):
-                # Foreground signal but no background = very high enrichment
-                return float("inf")
-        except (ValueError, ZeroDivisionError):
-            pass
-
+        # Calculate from fg_freq and bg_freq. Rows with no measured background
+        # frequency are not a ratio at all.
+        ratios = []
+        for p in primers:
+            fg = self._measured([p], "fg_freq")
+            bg = self._measured([p], "bg_freq")
+            if fg and bg and bg[0] > 1e-10:
+                ratios.append(fg[0] / bg[0])
+        if ratios:
+            return sum(ratios) / len(ratios)
         return None
 
     def _calculate_uniformity(self, primers: list[dict]) -> float | None:
-        """Calculate binding uniformity (Gini index) from primer data."""
-        for key in ["gini", "gini_index", "uniformity"]:
-            values = [float(p.get(key, 0)) for p in primers if key in p]
+        """Calculate binding uniformity (Gini index) from primer data.
+
+        Step 4 writes `gap_gini` and `coverage_uniformity` (the same Gini of
+        gap sizes). The older names are kept as a fallback.
+        """
+        for key in ["gap_gini", "coverage_uniformity", "gini", "gini_index", "uniformity"]:
+            values = self._measured(primers, key)
             if values:
-                # Use max (worst-case) Gini for quality assessment
                 # Higher Gini indicates more uneven binding, so worst-case matters
                 return max(values)
         return None

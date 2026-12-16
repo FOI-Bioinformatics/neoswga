@@ -2,9 +2,11 @@
 
 import csv
 import json
+import math
 
 import pytest
 
+from neoswga.core.report import QualityGrade, calculate_quality_grade, collect_pipeline_metrics
 from neoswga.core.results_interpreter import (
     COVERAGE_THRESHOLDS,
     DIMER_SCORE_THRESHOLDS,
@@ -584,3 +586,111 @@ class TestPercentMetricRendering:
             ResultsInterpreter(str(tmp_path)).print_report(report)
 
         assert "73.55x" in buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Metrics read from the columns step 4 really writes
+# ---------------------------------------------------------------------------
+
+_STEP4_COLUMNS = [
+    "primer", "set_index", "score", "normalized_score", "coverage", "bg_coverage",
+    "selectivity", "mean_gap", "max_gap", "coverage_uniformity", "gap_gini",
+    "gap_entropy", "dimer_risk_score", "strand_alternation",
+    "strand_coverage_ratio", "mean_tm", "optimizer",
+]  # fmt: skip
+
+
+def _real_run(
+    tmp_path,
+    coverage=0.7334,
+    gap_gini=0.727,
+    selectivity_density=25.6,
+    total_bg_sites=None,
+    summary=True,
+):
+    """Write a step-4 directory with the columns the pipeline writes.
+
+    A `None` gini is written as an empty cell, which is how an unmeasured value
+    reaches the CSV. No `gini`, `dimer_score`, `fg_freq` or `bg_freq` column
+    exists here because the pipeline never writes one.
+    """
+    cell = "" if gap_gini is None else gap_gini
+    with open(tmp_path / "step4_improved_df.csv", "w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=_STEP4_COLUMNS)
+        writer.writeheader()
+        for seq in ("ATCGGCGTCTTA", "GATGTCTTGTAA", "CCGATTGACGTA"):
+            writer.writerow(
+                {
+                    "primer": seq, "set_index": 0, "score": 0.44,
+                    "normalized_score": 0.44, "coverage": coverage,
+                    "bg_coverage": 0.003, "selectivity": 0.3, "mean_gap": 2088.6,
+                    "max_gap": 112799, "coverage_uniformity": cell,
+                    "gap_gini": cell, "gap_entropy": 1.35, "dimer_risk_score": 0.0,
+                    "strand_alternation": 0.49, "strand_coverage_ratio": 0.95,
+                    "mean_tm": 46.2, "optimizer": "hybrid",
+                }
+            )  # fmt: skip
+    if summary:
+        metrics = {"coverage": coverage}
+        if selectivity_density is not None:
+            metrics["selectivity_density"] = selectivity_density
+        if total_bg_sites is not None:
+            metrics["total_bg_sites"] = total_bg_sites
+        (tmp_path / "step4_improved_df_summary.json").write_text(
+            json.dumps({"primers": [], "status": "ok", "metrics": metrics})
+        )
+
+
+def _rows(tmp_path):
+    with open(tmp_path / "step4_improved_df.csv", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_uniformity_comes_from_the_column_step4_writes(tmp_path):
+    _real_run(tmp_path, gap_gini=0.727)
+    assert ResultsInterpreter(str(tmp_path))._calculate_uniformity(_rows(tmp_path)) == 0.727
+
+
+def test_a_measured_zero_gini_is_not_an_absent_one(tmp_path):
+    _real_run(tmp_path, gap_gini=0.0)
+    assert ResultsInterpreter(str(tmp_path))._calculate_uniformity(_rows(tmp_path)) == 0.0
+
+
+def test_enrichment_comes_from_the_summary_density(tmp_path):
+    _real_run(tmp_path, selectivity_density=25.6)
+    assert ResultsInterpreter(str(tmp_path))._calculate_enrichment(_rows(tmp_path)) == 25.6
+
+
+def test_an_unmeasured_gini_is_not_rated(tmp_path):
+    _real_run(tmp_path, gap_gini=None)
+    report = ResultsInterpreter(str(tmp_path)).analyze()
+    assert "Binding Uniformity" not in {a.name for a in report.assessments}
+    assert report.overall_rating is not QualityRating.EXCELLENT
+
+
+def test_no_summary_means_enrichment_is_not_rated(tmp_path):
+    _real_run(tmp_path, summary=False)
+    assert ResultsInterpreter(str(tmp_path))._calculate_enrichment(_rows(tmp_path)) is None
+
+
+def test_an_unparseable_summary_means_enrichment_is_not_rated(tmp_path):
+    _real_run(tmp_path)
+    (tmp_path / "step4_improved_df_summary.json").write_text("{not json")
+    assert ResultsInterpreter(str(tmp_path))._calculate_enrichment(_rows(tmp_path)) is None
+
+
+def test_a_zero_background_is_not_an_infinite_enrichment(tmp_path):
+    _real_run(tmp_path, selectivity_density=None, total_bg_sites=0)
+    value = ResultsInterpreter(str(tmp_path))._calculate_enrichment(_rows(tmp_path))
+    assert value is None or math.isfinite(value)
+
+
+def test_the_two_commands_do_not_contradict_each_other(tmp_path):
+    # The audit case: coverage 0.733, Gini 0.727, density 25.6 graded D by report.
+    _real_run(tmp_path, coverage=0.7334, gap_gini=0.727, selectivity_density=25.6)
+    interpreted = ResultsInterpreter(str(tmp_path)).analyze()
+    graded = calculate_quality_grade(collect_pipeline_metrics(tmp_path))
+    assert not (
+        interpreted.recommendation.startswith("Ready for synthesis")
+        and graded.grade in (QualityGrade.D, QualityGrade.F)
+    )
