@@ -51,7 +51,7 @@ runs of `clique`.
 `dens` is `selectivity_density` (target binding load per base over host binding
 load per base; higher is more specific). `cov` is `fg_coverage` at the
 realistic reach (symmetric window). Wall time is the whole `optimize` process
-and includes a roughly 15 s fixed cost of loading the pool, so ratios between
+and includes a fixed cost (not separated; `dominating-set` runs in 16.4-17.2 s at every size, which bounds it from above), so ratios between
 methods overstate the difference in search cost. For `clique`: range over the
 three seeds.
 
@@ -72,7 +72,7 @@ timing noise only). Densities are the single repeated value, one decimal.
 second because coverage is below 0.5. These are labels on the panel, not
 failures; every cell delivered the requested size.
 
-Peak resident set size of an `optimize` process: 1,430-1,574 MB across the 72
+Peak resident set size of an `optimize` process: 1,410-1,574 MB across the 72
 cells (maximum 1,574 MB), measured with `/usr/bin/time -l`. It did not differ
 by method or size in a way worth reading beyond that range.
 
@@ -92,12 +92,11 @@ is small:
   cells, by 0.0016, 0.0109, 0.0005 and 0.0043 (largest 0.011 at wMel n=12), and
   equal in two. In two cells (wMel n=24, Prevotella n=6) the two methods
   delivered the identical primer set.
-- The audit's single instance (wMel n=12) was reproduced and is the largest
-  coverage difference in the grid, so it was not a coincidence, but it is also
-  the least typical of the other five cells for how much `dominating-set` gained.
+- The audit's single instance (wMel n=12) was reproduced. It has the largest
+  coverage difference in the grid and the second largest density gain.
 
 `network` and `clique` did not match `hybrid` on coverage in any cell
-(`network` 0.02-0.12 lower, `clique` lower in its best seed in every cell).
+(`network` 0.019-0.171 lower, `clique` lower in its best seed in every cell).
 `network` gives a higher density than `hybrid` in five of six cells at that
 lower coverage, so it trades coverage for density and is not dominated on
 density alone. `clique` varies with the seed (coverage range up to 0.105 in one
