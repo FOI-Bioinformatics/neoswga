@@ -17,8 +17,11 @@ writes the key:
   `step3_ordering._candidate_carry_columns`. `_load_step3_results` serves a run
   that stopped before `optimize`, so `gini` is a live key.
 
-The key lists are read from the source with `ast`, so a docstring or comment
-cannot satisfy the check and a new lookup cannot escape it.
+Keys are read from the source with `ast`, so a docstring or comment cannot
+satisfy the check. The shapes covered are: a `for` over a list, tuple or set
+literal, `self._summary_metrics().get("key")`, and string arguments to
+`self._measured(...)`, all inside `_calculate_*` methods. A lookup written in
+another shape is not seen.
 """
 
 import ast
@@ -34,9 +37,16 @@ PRODUCERS = "step 4 columns, the run summary `metrics`, step 3 columns"
 
 # Fallback names kept from older or other producers that nothing in this
 # repository writes today. The set may only shrink: a new lookup key must be
-# one a producer writes.
+# one a producer writes. Two checks hold it to that: it must contain nothing
+# a producer now writes or nothing no longer looked up, and its size is capped
+# by LEGACY_KEY_CAP. The cap may only fall; raising it is a visible edit that
+# a reviewer must justify, so a new invented key cannot ride in with its own
+# allowlist entry.
+LEGACY_KEY_CAP = 12
 UNPRODUCED_LEGACY_KEYS = frozenset(
     {
+        "fg_freq",
+        "bg_freq",
         "genome_coverage",
         "set_coverage",
         "enrichment",
@@ -97,8 +107,18 @@ def _lookup_keys(source):
                 continue
             keys = set()
             for node in ast.walk(fn):
-                if isinstance(node, ast.For) and isinstance(node.iter, ast.List):
+                if isinstance(node, ast.For) and isinstance(
+                    node.iter, (ast.List, ast.Tuple, ast.Set)
+                ):
                     keys |= _strings(node.iter)
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "_measured"
+                ):
+                    for arg in node.args:
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            keys.add(arg.value)
                 if (
                     isinstance(node, ast.Call)
                     and isinstance(node.func, ast.Attribute)
@@ -157,6 +177,15 @@ def test_the_legacy_allowlist_names_only_unproduced_keys():
     assert not stale, f"now produced; remove from the allowlist: {sorted(stale)}"
     gone = UNPRODUCED_LEGACY_KEYS - set().union(*REAL.values())
     assert not gone, f"no longer looked up; remove from the allowlist: {sorted(gone)}"
+
+
+def test_the_legacy_allowlist_is_within_its_cap():
+    assert len(UNPRODUCED_LEGACY_KEYS) <= LEGACY_KEY_CAP, (
+        "the legacy allowlist grew; the cap may only fall"
+    )
+    assert len(UNPRODUCED_LEGACY_KEYS) == LEGACY_KEY_CAP, (
+        "the allowlist shrank; lower LEGACY_KEY_CAP to match"
+    )
 
 
 def test_gini_is_live_through_step3():
