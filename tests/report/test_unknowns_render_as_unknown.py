@@ -204,7 +204,12 @@ def test_the_radar_leaves_an_unmeasured_component_out():
     html = render_component_radar(_components(unmeasured=("Coverage",)))
     assert html
     assert "Specificity" in html
-    assert "Coverage<br>Score" not in html  # no spoke, no hover entry
+    # Plotly JSON-escapes "<" as \u003c in the embedded hover text, so the
+    # literal "<br>" never appears; assert on the escaped spelling, with a
+    # positive control so a change in serialisation cannot make this vacuous.
+    assert "Specificity\\u003cbr\\u003eScore" in html
+    assert "Coverage\\u003cbr\\u003eScore" not in html  # no hover entry
+    assert '"Coverage"' not in html  # no spoke
     assert "unmeasured components omitted" in html.lower()
 
 
