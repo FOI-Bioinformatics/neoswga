@@ -29,10 +29,17 @@ plans, because a link promises something a reader can follow now.
 `validation/` holds one record per claim and that its curated table lists only
 the ones most often cited, so an unlinked record is the documented norm rather
 than a defect.
+
+**The file list is the tracked set.** CI sees only what git carries, so a
+local scratch plan or note, which is gitignored or untracked, could otherwise
+make this suite red where CI can never be, and the failure count would move
+with files no reviewer sees. If git cannot be consulted the walk falls back to
+every ``*.md`` on disk rather than auditing nothing.
 """
 
 import pathlib
 import re
+import subprocess
 
 import pytest
 
@@ -55,6 +62,21 @@ _FORWARD_REFERENCE_DIRS = ("superpowers", "design", "archive")
 
 
 def _markdown_files():
+    """The Markdown files git tracks, or every one on disk if git cannot say."""
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "*.md"],
+            cwd=_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        out = ""
+    tracked = sorted(_ROOT / name for name in out.split("\0") if name)
+    tracked = [p for p in tracked if p.exists()]
+    if tracked:
+        return tracked
     return sorted(
         p for p in _ROOT.rglob("*.md") if ".git" not in p.parts and "node_modules" not in p.parts
     )
@@ -119,3 +141,52 @@ def test_the_sweep_sees_both_reference_shapes():
     # A bare filename in backticks is intentionally not swept in: it does not
     # say which directory it means.
     assert _CODE_PATH.findall("the `README.md` at the root") == []
+
+
+_GIT_CALLS = []
+
+
+def _raise_file_not_found(*args, **kwargs):
+    _GIT_CALLS.append(args)
+    raise FileNotFoundError("git")
+
+
+def test_the_file_list_is_what_git_carries():
+    listed = {p.relative_to(_ROOT).as_posix() for p in _markdown_files()}
+    tracked = set(
+        subprocess.run(
+            ["git", "ls-files", "-z", "*.md"],
+            cwd=_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split("\0")
+    ) - {""}
+    assert listed == tracked
+
+
+def test_an_untracked_document_is_not_audited():
+    # A local scratch plan must not make this suite red: CI never sees it.
+    # Under .superpowers/sdd/, which a nested .gitignore ignores, so the file
+    # cannot show up in `git status` while another test samples it.
+    scratch = _ROOT / ".superpowers" / "sdd" / "unit-test-scratch.md"
+    scratch.parent.mkdir(parents=True, exist_ok=True)
+    scratch.write_text("[dead](no/such/file.md)\n", encoding="utf-8")
+    try:
+        listed = {p.relative_to(_ROOT).as_posix() for p in _markdown_files()}
+    finally:
+        scratch.unlink()
+    assert scratch.relative_to(_ROOT).as_posix() not in listed
+
+
+def test_the_sweep_falls_back_when_git_is_unavailable(monkeypatch):
+    _GIT_CALLS.clear()
+    monkeypatch.setattr(subprocess, "run", _raise_file_not_found)
+    listed = _markdown_files()
+    # Proves the git path was attempted (and failed), so what follows came from
+    # the fallback walk in any checkout, clean or not.
+    assert _GIT_CALLS, "the patched subprocess.run was never reached"
+    expected = sorted(
+        p for p in _ROOT.rglob("*.md") if ".git" not in p.parts and "node_modules" not in p.parts
+    )
+    assert listed == expected

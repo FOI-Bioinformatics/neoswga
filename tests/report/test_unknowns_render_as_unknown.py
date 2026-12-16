@@ -75,7 +75,7 @@ def test_the_grade_leaves_an_unmeasured_uniformity_out():
     quality = calculate_quality_grade(_unmeasured_uniformity_metrics())
     uniformity = next(c for c in quality.components if c.name == "Uniformity")
     assert uniformity.rating == "Not measured"
-    measured = [c for c in quality.components if c.name != "Uniformity"]
+    measured = [c for c in quality.components if c.measured]
     expected = sum(c.weight * c.normalized_score for c in measured) / sum(
         c.weight for c in measured
     )
@@ -110,3 +110,178 @@ def test_the_json_report_writes_an_unmeasured_figure_as_null():
     uniformity = next(r for r in records if r["name"] == "Uniformity")
     assert uniformity["raw_value"] is None and uniformity["measured"] is False
     assert uniformity["normalized_score"] is None
+
+
+# --- Coverage with no optimizer summary (audit follow-up, task 5) -----------
+#
+# The fallback used to return n_primers x 30 kb / genome_length, which on a
+# real design was 0.284 where the measured figure was 0.733: an Acceptable
+# against a Critical grade, with coverage carrying 35% of the composite.
+
+
+def _run_without_summary(tmp_path):
+    """A results directory with primers and params but no optimizer summary."""
+    import shutil
+    from pathlib import Path
+
+    source = Path(__file__).parent / "fixtures" / "example_results"
+    run = tmp_path / "run"
+    shutil.copytree(source, run)
+    assert not list(run.glob("*summary*.json"))
+    return run
+
+
+def test_coverage_without_a_summary_is_unmeasured(tmp_path):
+    from neoswga.core.report.metrics import collect_pipeline_metrics
+
+    metrics = collect_pipeline_metrics(str(_run_without_summary(tmp_path)))
+    assert metrics.coverage.overall_coverage is None
+    assert metrics.coverage.from_optimizer is False
+    assert metrics.coverage.total_bases > 0
+
+
+def test_the_grade_leaves_unmeasured_coverage_out(tmp_path):
+    from neoswga.core.report.metrics import collect_pipeline_metrics
+
+    metrics = collect_pipeline_metrics(str(_run_without_summary(tmp_path)))
+    assessment = calculate_quality_grade(metrics)
+    coverage = next(c for c in assessment.components if c.name == "Coverage")
+    assert coverage.measured is False  # stays in the list, out of the composite
+    assert coverage.rating == "Not measured"
+    others = [c for c in assessment.components if c.measured]
+    expected = sum(c.weight * c.normalized_score for c in others) / sum(c.weight for c in others)
+    assert abs(assessment.composite_score - expected) < 1e-9
+    assert 0.0 <= assessment.composite_score <= 1.0
+
+
+def test_the_report_says_not_measured_rather_than_a_number(tmp_path):
+    from types import SimpleNamespace
+
+    from neoswga.cli.report import run_report
+    from neoswga.core.report.metrics import collect_pipeline_metrics
+
+    run = _run_without_summary(tmp_path)
+    metrics = collect_pipeline_metrics(str(run))
+    estimate = metrics.primer_count * 30000 / metrics.coverage.total_bases * 100
+    for level, name in (("summary", "report.html"), ("full", "technical_report.html")):
+        args = SimpleNamespace(
+            dir=str(run),
+            output=None,
+            format="html",
+            level=level,
+            quiet=True,
+            check=False,
+            interactive=False,
+        )
+        run_report(args)
+        html = (run / name).read_text().lower()
+        assert "not measured" in html, level
+        assert f"{estimate:.1f}%" not in html, level
+        assert "estimated (30 kb/primer)" not in html, level
+        assert "nan" not in html.replace("nanomolar", "").replace("nanopore", ""), level
+
+
+def _components(unmeasured=()):
+    from neoswga.core.report.quality import GradeComponent
+
+    return [
+        GradeComponent(
+            name=name,
+            weight=0.2,
+            raw_value=float("nan") if name in unmeasured else 0.8,
+            normalized_score=0.0 if name in unmeasured else 0.8,
+            rating="Not measured" if name in unmeasured else "Good",
+            description="",
+            measured=name not in unmeasured,
+        )
+        for name in ("Coverage", "Specificity", "Uniformity", "Thermodynamics", "Dimer Risk")
+    ]
+
+
+def test_the_radar_leaves_an_unmeasured_component_out():
+    from neoswga.core.report.visualizations import render_component_radar
+
+    html = render_component_radar(_components(unmeasured=("Coverage",)))
+    assert html
+    assert "Specificity" in html
+    # Plotly JSON-escapes "<" as \u003c in the embedded hover text, so the
+    # literal "<br>" never appears; assert on the escaped spelling, with a
+    # positive control so a change in serialisation cannot make this vacuous.
+    assert "Specificity\\u003cbr\\u003eScore" in html
+    assert "Coverage\\u003cbr\\u003eScore" not in html  # no hover entry
+    assert '"Coverage"' not in html  # no spoke
+    assert "unmeasured components omitted" in html.lower()
+
+
+def test_the_radar_with_nothing_measured_is_empty():
+    from neoswga.core.report.visualizations import render_component_radar
+
+    names = [c.name for c in _components()]
+    assert render_component_radar(_components(unmeasured=tuple(names))) == ""
+    # Too few measured spokes make a degenerate polygon.
+    assert render_component_radar(_components(unmeasured=tuple(names[:3]))) == ""
+
+
+# Final review, 2026-12-16: the grade text and the badge spoke for an axis
+# nobody measured.
+
+
+def _good_metrics_without_coverage():
+    from neoswga.core.report.metrics import (
+        CoverageMetrics,
+        SpecificityMetrics,
+        ThermodynamicMetrics,
+    )
+
+    metrics = PipelineMetrics(primer_count=6)
+    metrics.coverage = CoverageMetrics(overall_coverage=None)
+    metrics.specificity = SpecificityMetrics(enrichment_ratio=900.0)
+    metrics.thermodynamics = ThermodynamicMetrics(tm_range=2.0)
+    return metrics
+
+
+def test_an_unmeasured_axis_is_named_in_the_considerations():
+    quality = calculate_quality_grade(_good_metrics_without_coverage())
+    unmeasured = [c for c in quality.components if not c.measured]
+    assert unmeasured, "fixture must leave at least one axis unmeasured"
+    text = " ".join(quality.considerations)
+    for comp in unmeasured:
+        assert comp.name in text
+        assert f"{comp.weight:.0%}" in text
+
+
+def test_the_grade_detail_does_not_claim_all_metrics_when_one_is_missing():
+    quality = calculate_quality_grade(_good_metrics_without_coverage())
+    detail = quality.recommendation_details.lower()
+    assert "across all metrics" not in detail
+    assert "predicted coverage" not in detail
+    assert "measured components only" in detail
+
+
+def test_a_fully_measured_grade_has_no_unmeasured_consideration():
+    quality = calculate_quality_grade(_unmeasured_uniformity_metrics())
+    assert any("Uniformity" in c for c in quality.considerations)
+    metrics = _good_metrics_without_coverage()
+    from neoswga.core.report.metrics import CoverageMetrics
+
+    metrics.coverage = CoverageMetrics(overall_coverage=0.9, from_optimizer=True)
+    full = calculate_quality_grade(metrics)
+    assert not any("not measured" in c.lower() for c in full.considerations)
+    assert "measured components only" not in full.recommendation_details.lower()
+
+
+def test_the_coverage_badge_follows_the_value_not_the_flag():
+    from neoswga.core.report.executive_summary import ExecutiveSummary, render_executive_summary
+    from neoswga.core.report.metrics import CoverageMetrics
+
+    metrics = _good_metrics_without_coverage()
+    metrics.coverage = CoverageMetrics(
+        overall_coverage=None, from_optimizer=True, extension_reach=3000
+    )
+    html = render_executive_summary(
+        ExecutiveSummary(metrics, calculate_quality_grade(metrics), "now")
+    )
+    assert "not measured" in html
+    assert "coverage-badge badge-measured" not in html
+    assert "coverage-badge badge-not-measured" in html
+    assert "Measured (3,000 bp reach)" not in html

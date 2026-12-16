@@ -130,20 +130,9 @@ def test_every_optimizer_emits_same_columns(primed_workdir):
             )
 
 
-@pytest.mark.integration
-@pytest.mark.slow
-def test_canonical_columns_present(primed_workdir):
-    """Assert the step4 CSV has the fields downstream consumers expect."""
-    from neoswga.core.unified_optimizer import optimize_step4
-
-    params_file = primed_workdir / "params.json"
-    _reset_pipeline_state(str(params_file))
-    optimize_step4(optimization_method="hybrid", verbose=False)
-    csv_path = primed_workdir / "step4_improved_df.csv"
-    assert csv_path.is_file()
-    df = pd.read_csv(csv_path)
-
-    required = {
+# The columns every consumer of step4_improved_df.csv may rely on.
+STEP4_REQUIRED_COLUMNS = frozenset(
+    {
         "primer",
         "set_index",
         "score",
@@ -162,5 +151,22 @@ def test_canonical_columns_present(primed_workdir):
         "mean_tm",
         "optimizer",
     }
+)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_canonical_columns_present(primed_workdir):
+    """Assert the step4 CSV has the fields downstream consumers expect."""
+    from neoswga.core.unified_optimizer import optimize_step4
+
+    params_file = primed_workdir / "params.json"
+    _reset_pipeline_state(str(params_file))
+    optimize_step4(optimization_method="hybrid", verbose=False)
+    csv_path = primed_workdir / "step4_improved_df.csv"
+    assert csv_path.is_file()
+    df = pd.read_csv(csv_path)
+
+    required = STEP4_REQUIRED_COLUMNS
     missing = required - set(df.columns)
     assert not missing, f"step4_improved_df.csv missing required columns: {sorted(missing)}"

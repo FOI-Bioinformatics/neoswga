@@ -521,7 +521,7 @@ expensive ones.
 2. Reduce the candidate pool by lowering `max_primer` in `params.json`.
 3. Reduce `iterations` (default: 8) for faster but potentially less optimal
    results.
-4. Reduce `max_sets` (default: 5) to build fewer parallel primer sets.
+4. Keep `max_sets` at its default of 1. On one measured design, five sets took about 3.6 times as long as one.
 
 ---
 

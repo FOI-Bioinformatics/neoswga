@@ -192,8 +192,8 @@ def validate_metrics(metrics: PipelineMetrics) -> ValidationResult:
     # Check coverage data source
     if metrics.coverage and not metrics.coverage.from_optimizer:
         result.add_warning(
-            "Coverage is estimated (no optimizer summary found). "
-            "Run optimization step to generate accurate coverage data.",
+            "Coverage is not measured (no optimizer summary found). "
+            "Run the optimization step to measure it.",
             "coverage",
         )
     elif metrics.coverage and metrics.coverage.from_optimizer:

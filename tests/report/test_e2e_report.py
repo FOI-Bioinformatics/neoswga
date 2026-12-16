@@ -144,7 +144,7 @@ class TestE2EReportGeneration:
         assert html.count("<table>") == html.count("</table>")
 
     def test_coverage_badge_estimated_when_no_optimizer(self, example_results_dir):
-        """Coverage badge shows 'Estimated' when coverage is not from optimizer."""
+        """Coverage badge says 'Not measured' when coverage is not from optimizer."""
         metrics = collect_pipeline_metrics(str(example_results_dir))
         # the example test data has no optimizer summary, so from_optimizer is False
         assert metrics.coverage is not None
@@ -154,8 +154,8 @@ class TestE2EReportGeneration:
         summary = create_executive_summary(metrics, quality)
         html = render_executive_summary(summary)
 
-        assert "Estimated" in html
-        assert "badge-estimated" in html
+        assert "Not measured" in html
+        assert "badge-not-measured" in html
 
     def test_coverage_badge_measured_when_from_optimizer(self, example_results_dir):
         """Coverage badge shows 'Measured' when coverage is from optimizer."""
@@ -198,17 +198,16 @@ class TestE2EReportGeneration:
         assert "Measured" in html
         assert "3,000 bp reach" in html
 
-    def test_coverage_badge_estimated_label_disambiguates_30kb_default(self, example_results_dir):
-        """The fallback estimate must be labelled as '30 kb/primer' so users
-        do not mistake it for a measured value.
-        """
+    def test_coverage_without_optimizer_shows_no_30kb_estimate(self, example_results_dir):
+        """The 30 kb/primer estimate is gone; the card says it is not measured."""
         metrics = collect_pipeline_metrics(str(example_results_dir))
         # Example fixture has from_optimizer=False
         quality = calculate_quality_grade(metrics)
         summary = create_executive_summary(metrics, quality)
         html = render_executive_summary(summary)
 
-        assert "30 kb/primer" in html
+        assert "30 kb/primer" not in html
+        assert "not measured" in html.lower()
 
     def test_gap_analysis_shown_when_available(self, example_results_dir):
         """Gap analysis section appears when gap metrics are available."""
@@ -428,14 +427,14 @@ class TestOutputQuality:
 class TestTechnicalReport:
     """Tests for technical report generation."""
 
-    def test_technical_report_shows_coverage_source_estimated(self, example_results_dir):
+    def test_technical_report_shows_coverage_source_not_measured(self, example_results_dir):
         """Technical report should show coverage source annotation."""
         data = collect_technical_report_data(str(example_results_dir))
         html = render_technical_report(data, interactive=False)
 
         assert "Coverage source" in html
-        # Example fixture has no summary JSON, so should be estimated
-        assert "Estimated" in html
+        # Example fixture has no summary JSON, so coverage is not measured
+        assert "Coverage source: Not measured" in html
 
     def test_technical_report_shows_coverage_source_measured(self, example_results_dir, tmp_path):
         """Technical report should show 'Measured' when optimizer data exists."""
@@ -476,4 +475,4 @@ class TestTechnicalReport:
         html = render_technical_report(data, interactive=False)
 
         assert "Coverage source" in html
-        assert "Estimated" in html
+        assert "Not measured" in html

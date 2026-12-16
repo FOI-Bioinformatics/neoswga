@@ -205,7 +205,7 @@ EXECUTIVE_SUMMARY_TEMPLATE = """<!DOCTYPE html>
         }}
 
         .badge-measured {{ background: #48bb78; color: white; }}
-        .badge-estimated {{ background: #ecc94b; color: #744210; }}
+        .badge-not-measured {{ background: #ecc94b; color: #744210; }}
 
         .gap-analysis {{
             padding: 16px 30px;
@@ -424,7 +424,7 @@ EXECUTIVE_SUMMARY_TEMPLATE = """<!DOCTYPE html>
         <div class="metrics-grid">
             <div class="metric-card">
                 <div class="label">Coverage <span class="coverage-badge {coverage_badge_class}">{coverage_badge_label}</span></div>
-                <div class="value">{coverage_pct:.1f}%</div>
+                <div class="value">{coverage_display}</div>
                 <div class="progress-container">
                     <div class="progress-bar {coverage_progress_class}"
                          style="width: {coverage_pct:.0f}%"></div>
@@ -636,6 +636,19 @@ def _enrichment_aggregate_label(metrics) -> str:
     )
 
 
+def _coverage_badge(coverage) -> tuple[str, str]:
+    """(label, css class) for the coverage badge.
+
+    Keyed on the value: an assessment can carry the field as unavailable, with
+    `from_optimizer` set and no figure, and that must not read as measured.
+    """
+    if coverage is not None and coverage.overall_coverage is not None and coverage.from_optimizer:
+        reach = coverage.extension_reach
+        label = f"Measured ({reach:,} bp reach)" if reach else "Measured"
+        return label, "badge-measured"
+    return "Not measured", "badge-not-measured"
+
+
 def render_executive_summary(summary: ExecutiveSummary, interactive: bool = False) -> str:
     """
     Render executive summary to HTML.
@@ -660,7 +673,8 @@ def render_executive_summary(summary: ExecutiveSummary, interactive: bool = Fals
     dimer_comp = _get_component_by_name(quality.components, "Dimer Risk")
 
     # Calculate display values
-    coverage_pct = coverage_comp.raw_value * 100 if coverage_comp else 0
+    coverage_measured = coverage_comp.measured if coverage_comp else True
+    coverage_pct = coverage_comp.raw_value * 100 if coverage_comp and coverage_measured else 0.0
     enrichment = specificity_comp.raw_value if specificity_comp else 0
     # `MAX_SELECTIVITY` (1e6) stands in for "no background binding was
     # detected", so printing it as "1000000x" claims a measurement that was
@@ -714,15 +728,7 @@ def render_executive_summary(summary: ExecutiveSummary, interactive: bool = Fals
         )
     )
 
-    # Coverage source badge
-    from_optimizer = metrics.coverage is not None and metrics.coverage.from_optimizer
-    if from_optimizer:
-        reach = metrics.coverage.extension_reach if metrics.coverage else None
-        coverage_badge_label = f"Measured ({reach:,} bp reach)" if reach else "Measured"
-        coverage_badge_class = "badge-measured"
-    else:
-        coverage_badge_label = "Estimated (30 kb/primer)"
-        coverage_badge_class = "badge-estimated"
+    coverage_badge_label, coverage_badge_class = _coverage_badge(metrics.coverage)
 
     # Gap analysis section (all three statistics, with benchmark context)
     gap_analysis_html = _render_gap_analysis(metrics.coverage)
@@ -776,6 +782,7 @@ def render_executive_summary(summary: ExecutiveSummary, interactive: bool = Fals
         composite_score=quality.composite_score,
         # Coverage
         coverage_pct=coverage_pct,
+        coverage_display=f"{coverage_pct:.1f}%" if coverage_measured else "not measured",
         coverage_rating=coverage_comp.rating if coverage_comp else "N/A",
         coverage_rating_class=get_rating_class(coverage_comp.rating if coverage_comp else ""),
         coverage_progress_class=get_progress_class(coverage_comp.rating if coverage_comp else ""),

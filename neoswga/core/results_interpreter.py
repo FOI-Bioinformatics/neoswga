@@ -9,14 +9,17 @@ Analyzes pipeline output files and provides:
 """
 
 import csv
+import json
 import logging
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from neoswga.core import quality_thresholds as _thresholds
 from neoswga.core.delivered_set import DEFAULT_SET_INDEX, read_delivered_set
+from neoswga.core.selectivity import MAX_SELECTIVITY
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +89,8 @@ class ResultsReport:
     next_steps: list[str]
     warnings: list[str]
     enrichment_estimate: dict[str, Any] | None = None
+    # Facts shown beside the metrics that are not rated (not problems).
+    notes: list[str] = field(default_factory=list)
 
 
 def _blurb(thresholds, fmt):
@@ -192,6 +197,23 @@ class ResultsInterpreter:
         # and unreliable, and that the pool broke its own dimer threshold.
         # `neoswga report` reads it and renders the warnings; this did not.
         self.validation_file = self.results_dir / "step4_improved_df_validation.json"
+        # The optimizer's measured set-level metrics. `neoswga report` grades
+        # enrichment from `selectivity_density` in this file's `metrics`
+        # object, so this command reads the same source.
+        self.summary_file = self.results_dir / "step4_improved_df_summary.json"
+
+    def _summary_metrics(self) -> dict[str, Any]:
+        """The `metrics` object of the run summary; empty when unavailable."""
+        if not self.summary_file.exists():
+            return {}
+        try:
+            with open(self.summary_file, encoding="utf-8") as handle:
+                payload = json.load(handle)
+        except (OSError, ValueError) as exc:
+            logger.debug(f"Could not read {self.summary_file}: {exc}")
+            return {}
+        metrics = payload.get("metrics") if isinstance(payload, dict) else None
+        return metrics if isinstance(metrics, dict) else {}
 
     def _validator_warnings(self) -> list[str]:
         """Human-readable findings the optimizer recorded about this set."""
@@ -307,9 +329,22 @@ class ResultsInterpreter:
             if rating in (QualityRating.POOR, QualityRating.CRITICAL):
                 warnings.append("Low coverage may result in amplification gaps")
 
+        # An axis that could not be measured is announced, not dropped, and
+        # stays out of the rating (same convention as `report`).
+        notes: list[str] = []
+        n_axes = 4  # coverage, enrichment, uniformity, dimer risk
+        if coverage is None:
+            notes.append("Genome coverage was not measured; it is not part of the rating.")
+
         # Assess enrichment
         enrichment = self._calculate_enrichment(primers)
-        if enrichment is not None:
+        if enrichment is not None and enrichment >= MAX_SELECTIVITY:
+            # MAX_SELECTIVITY stands in for "unbounded" when no background
+            # binding was found. It is not a measured fold-enrichment, so it
+            # is stated as a fact and kept out of the rating (same convention
+            # as condition_sweep).
+            notes.append("No background binding detected; enrichment ratio is undefined")
+        elif enrichment is not None:
             rating = rate_metric(enrichment, ENRICHMENT_THRESHOLDS)
             assessments.append(
                 MetricAssessment(
@@ -324,9 +359,20 @@ class ResultsInterpreter:
             if rating in (QualityRating.POOR, QualityRating.CRITICAL):
                 warnings.append("Low enrichment may result in high background")
 
+        if enrichment is None:
+            notes.append(
+                "Enrichment was not measured (no optimizer summary with a "
+                "background figure); it is not part of the rating."
+            )
+
         # Assess uniformity
         uniformity = self._calculate_uniformity(primers)
-        if uniformity is not None:
+        if uniformity is None:
+            notes.append(
+                "Binding uniformity was not measured because no primer has enough "
+                "sites for a Gini index; it is not part of the rating."
+            )
+        else:
             rating = rate_metric(uniformity, UNIFORMITY_THRESHOLDS, lower_is_better=True)
             assessments.append(
                 MetricAssessment(
@@ -391,6 +437,11 @@ class ResultsInterpreter:
 
         # Generate recommendation and next steps
         recommendation, next_steps = self._generate_recommendation(overall, warnings)
+        if len(assessments) < n_axes:
+            recommendation += (
+                f" The rating was formed from {len(assessments)} of {n_axes} axes; "
+                "see the notes for what was not measured."
+            )
 
         return ResultsReport(
             primer_count=len(primers),
@@ -400,6 +451,7 @@ class ResultsInterpreter:
             next_steps=next_steps,
             warnings=warnings,
             enrichment_estimate=enrichment_estimate,
+            notes=notes,
         )
 
     def _load_step4_results(self) -> list[dict]:
@@ -438,41 +490,73 @@ class ResultsInterpreter:
 
         return None
 
+    @staticmethod
+    def _measured(primers: list[dict], key: str) -> list[float]:
+        """Finite numeric values of `key`; absent, empty and non-numeric cells
+        are unmeasured and skipped, while a measured 0.0 is kept."""
+        values = []
+        for p in primers:
+            raw = p.get(key)
+            if raw is None or (isinstance(raw, str) and not raw.strip()):
+                continue
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(value):
+                values.append(value)
+        return values
+
     def _calculate_enrichment(self, primers: list[dict]) -> float | None:
-        """Calculate enrichment ratio from primer data."""
-        # Look for enrichment field
+        """Enrichment as `neoswga report` grades it: the site-density ratio.
+
+        Producers: the run summary (`selectivity_density`, step 4) first; the
+        row keys below serve other producers, e.g. step 3 rows when `optimize`
+        has not run. A value at or above MAX_SELECTIVITY means no background
+        binding and is returned as is; the caller must not rate it.
+
+        Step 4 writes no enrichment column; `selectivity_density` lives in the
+        run summary. The row keys are a fallback for other producers. A zero
+        background gives an undefined ratio, which is `None`, not infinity.
+        """
+        density = self._summary_metrics().get("selectivity_density")
+        if density is not None and not isinstance(density, bool):
+            try:
+                value = float(density)
+            except (TypeError, ValueError):
+                value = None
+            if value is not None and math.isfinite(value):
+                return value
+
         for key in ["enrichment", "enrichment_ratio", "fg_bg_ratio"]:
-            values = [float(p.get(key, 0)) for p in primers if key in p]
+            values = self._measured(primers, key)
             if values:
                 return sum(values) / len(values)  # Average enrichment
 
-        # Calculate from fg_freq and bg_freq
-        try:
-            fg_freqs = [float(p.get("fg_freq", 0)) for p in primers]
-            bg_freqs = [float(p.get("bg_freq", 0)) for p in primers]
-
-            # Filter out zero/near-zero background values to avoid division by zero
-            valid_pairs = [
-                (fg, bg) for fg, bg in zip(fg_freqs, bg_freqs, strict=True) if bg > 1e-10
-            ]
-
-            if valid_pairs:
-                ratios = [fg / bg for fg, bg in valid_pairs]
-                return sum(ratios) / len(ratios)
-            elif any(fg > 0 for fg in fg_freqs):
-                # Foreground signal but no background = very high enrichment
-                return float("inf")
-        except (ValueError, ZeroDivisionError):
-            pass
-
+        # Calculate from fg_freq and bg_freq. Rows with no measured background
+        # frequency are not a ratio at all.
+        ratios = []
+        for p in primers:
+            fg = self._measured([p], "fg_freq")
+            bg = self._measured([p], "bg_freq")
+            if fg and bg and bg[0] > 1e-10:
+                ratios.append(fg[0] / bg[0])
+        if ratios:
+            return sum(ratios) / len(ratios)
         return None
 
     def _calculate_uniformity(self, primers: list[dict]) -> float | None:
-        """Calculate binding uniformity (Gini index) from primer data."""
-        for key in ["gini", "gini_index", "uniformity"]:
-            values = [float(p.get(key, 0)) for p in primers if key in p]
+        """Calculate binding uniformity (Gini index) from primer data.
+
+        Step 4 writes `gap_gini` and `coverage_uniformity` (the same Gini of
+        gap sizes). The older names are kept as a fallback.
+        """
+        # gap_gini and coverage_uniformity hold the same value (step 4 writes
+        # one Gini under two names), so falling through is safe. `gini` is the
+        # step 3 column, read when `optimize` has not run.
+        for key in ["gap_gini", "coverage_uniformity", "gini", "gini_index", "uniformity"]:
+            values = self._measured(primers, key)
             if values:
-                # Use max (worst-case) Gini for quality assessment
                 # Higher Gini indicates more uneven binding, so worst-case matters
                 return max(values)
         return None
@@ -676,6 +760,9 @@ class ResultsInterpreter:
                 print(f"  Rating: {assessment.rating.value}")
                 print(f"  Context: {assessment.context}")
                 print(f"  Thresholds: {assessment.threshold_info}")
+
+        for note in report.notes:
+            print(f"\nNote: {note}")
 
         if report.warnings:
             print("\n--- Warnings ---")

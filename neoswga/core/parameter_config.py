@@ -114,7 +114,7 @@ class PipelineParameters:
 
     # Optimization settings
     iterations: int = 8
-    max_sets: int = 5
+    max_sets: int = 1
     retries: int = 5
     top_set_count: int = 10
     drop_iterations: int = 5

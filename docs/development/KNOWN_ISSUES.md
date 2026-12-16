@@ -1016,7 +1016,7 @@ package, because nothing in the search uses it.
 
 19. **Four commands meant "every alternative set" where they should have meant
     one** -- FIXED 2026-09-21. `step4_improved_df.csv` holds up to `max_sets`
-    (default 5) primer sets, one per `set_index`, and they are ALTERNATIVES:
+    (default 1 since 2026-12-16, 5 before) primer sets, one per `set_index`, and they are ALTERNATIVES:
     each is found by excluding the primers already chosen and selecting again.
     Set 0 is the one the summary describes. `export`, `interpret`, `report` and
     `simulate` all read every row and treated the union as one panel.

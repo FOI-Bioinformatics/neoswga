@@ -292,7 +292,9 @@ FILTERING_STATS_FIELDS = frozenset(f.name for f in fields(FilteringStats))
 class CoverageMetrics:
     """Coverage analysis metrics."""
 
-    overall_coverage: float = 0.0
+    # None means coverage was not measured (no optimizer summary), which is not
+    # a measured 0.0.
+    overall_coverage: float | None = None
     covered_bases: int = 0
     total_bases: int = 0
     n_gaps: int = 0
@@ -311,8 +313,8 @@ class CoverageMetrics:
     gap_entropy: float | None = None
     from_optimizer: bool = False
     # Per-primer extension reach (bp) used by the optimizer to compute
-    # overall_coverage. None when the value comes from the fallback
-    # estimate (n_primers * 30 kb) instead of a measured optimizer run.
+    # overall_coverage. None when there is no measured
+    # optimizer run to read it from.
     extension_reach: int | None = None
     # Per-target coverage: maps fg prefix -> coverage, record-confined (audit
     # finding F3). Read from the optimizer summary.
@@ -795,26 +797,19 @@ def _calculate_coverage_metrics(
     """Calculate coverage metrics from primer data."""
     coverage = CoverageMetrics()
 
-    # Note: PrimerMetrics does not currently have a coverage attribute.
-    # Coverage would need to be calculated from position data (HDF5 files)
-    # or provided in the step4 output. For now, we estimate from primer count
-    # and genome size using a simplified model.
-
-    # Get genome size
+    # Coverage is measured from binding positions by `optimize` and read from
+    # its summary by the caller. With no summary there is no measurement, and
+    # `overall_coverage` stays None: an estimate from the primer count (it was
+    # n_primers x 30 kb / genome) put 0.284 where the measured figure was 0.733,
+    # the difference between a Critical and an Acceptable grade.
     fg_size = _genome_size(params, "fg")
     if fg_size > 0:
         coverage.total_bases = fg_size
-
-        # Estimate coverage based on number of primers and expected amplification
-        # Typical phi29 amplification range is ~10-50 kb per primer
-        # This is a rough estimate; actual coverage requires position data
-        if primers:
-            n_primers = len(primers)
-            avg_amp_range = 30000  # 30 kb average amplification range
-            estimated_covered = min(n_primers * avg_amp_range, fg_size)
-            coverage.overall_coverage = estimated_covered / fg_size
-            coverage.covered_bases = int(estimated_covered)
-            logger.info("Coverage estimated from primer count (no optimizer summary available)")
+    if primers:
+        logger.info(
+            "Coverage not measured: no optimizer summary found. "
+            "Run `neoswga optimize` to write step4_improved_df_summary.json."
+        )
 
     return coverage
 

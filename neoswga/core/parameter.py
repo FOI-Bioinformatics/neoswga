@@ -373,7 +373,7 @@ def get_current_config() -> PipelineParameters:
         primer_conc=globals().get("primer_conc", 0.5e-6),
         **{_n: globals().get(_n, _d) for _n, _d in REACTION_PARAM_DEFAULTS.items()},
         iterations=globals().get("iterations", 8),
-        max_sets=globals().get("max_sets", 5),
+        max_sets=globals().get("max_sets", 1),
         retries=globals().get("retries", 5),
         top_set_count=globals().get("top_set_count", 10),
         drop_iterations=globals().get("drop_iterations", 5),

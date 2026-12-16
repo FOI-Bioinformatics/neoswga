@@ -50,6 +50,11 @@ before merge with tests in `tests/test_failure_records_name_the_step.py`:
 
 - A params file without `max_sets` now receives up to five alternative sets,
   as documented. Set 0 is unaffected.
+
+  > Superseded 2026-12-16. `max_sets` now defaults to 1, so a params file
+  > without it receives set 0 only. See
+  > [2026-12-16-functionality-and-performance-audit.md](2026-12-16-functionality-and-performance-audit.md)
+  > and the `max_sets` entry in `docs/params-reference.md`.
 - A params file with `polymerase` equiphi29, bst or klenow and no k range now
   reaches `optimize` instead of being refused there.
 - A `network` design with a non-phi29 polymerase and no `max_extension` now
