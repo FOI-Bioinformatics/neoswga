@@ -151,16 +151,22 @@ def test_the_file_list_is_what_git_carries():
     listed = {p.relative_to(_ROOT).as_posix() for p in _markdown_files()}
     tracked = set(
         subprocess.run(
-            ["git", "ls-files", "*.md"], cwd=_ROOT, capture_output=True, text=True, check=True
-        ).stdout.split("\n")
+            ["git", "ls-files", "-z", "*.md"],
+            cwd=_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split("\0")
     ) - {""}
     assert listed == tracked
 
 
 def test_an_untracked_document_is_not_audited():
     # A local scratch plan must not make this suite red: CI never sees it.
-    scratch = _ROOT / ".superpowers" / "unit-test-scratch.md"
-    scratch.parent.mkdir(exist_ok=True)
+    # Under .superpowers/sdd/, which a nested .gitignore ignores, so the file
+    # cannot show up in `git status` while another test samples it.
+    scratch = _ROOT / ".superpowers" / "sdd" / "unit-test-scratch.md"
+    scratch.parent.mkdir(parents=True, exist_ok=True)
     scratch.write_text("[dead](no/such/file.md)\n", encoding="utf-8")
     try:
         listed = {p.relative_to(_ROOT).as_posix() for p in _markdown_files()}
@@ -171,4 +177,8 @@ def test_an_untracked_document_is_not_audited():
 
 def test_the_sweep_falls_back_when_git_is_unavailable(monkeypatch):
     monkeypatch.setattr(subprocess, "run", _raise_file_not_found)
-    assert len(_markdown_files()) > 0
+    expected = sorted(
+        p for p in _ROOT.rglob("*.md") if ".git" not in p.parts and "node_modules" not in p.parts
+    )
+    # The rglob walk, not the tracked set: it includes untracked documents.
+    assert _markdown_files() == expected
