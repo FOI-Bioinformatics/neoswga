@@ -17,15 +17,33 @@ from neoswga.core.results_interpreter import ResultsInterpreter
 
 
 def _finished_run(path, n=6):
+    """A directory shaped like a finished run: set 0 clean, set 1 unassessed.
+
+    The column names must be the ones step 4 writes
+    (`tests/integration/test_output_column_parity.py`). This fixture once
+    carried `gini`, `dimer_score`, `fg_freq` and `bg_freq`, which the pipeline
+    never produces, and that made two lookups that return None on every real
+    run succeed in unit tests.
+    """
     rows = [
         {
             "primer": f"ATCGATCG{i:02d}"[-8:],
-            "fg_freq": "1e-3",
-            "bg_freq": "1e-5",
-            "gini": "0.35",
-            "dimer_score": "0.1",
-            "coverage": "0.92",
             "set_index": str(s),
+            "score": "1.0",
+            "normalized_score": "0.8",
+            "coverage": "0.92",
+            "bg_coverage": "0.001",
+            "selectivity": "50.0",
+            "mean_gap": "3000.0",
+            "max_gap": "9000",
+            "coverage_uniformity": "0.35",
+            "gap_gini": "0.35",
+            "gap_entropy": "0.9",
+            "dimer_risk_score": "0.1",
+            "strand_alternation": "0.7",
+            "strand_coverage_ratio": "1.0",
+            "mean_tm": "30.0",
+            "optimizer": "hybrid",
         }
         for s in (0, 1)
         for i in range(n)
