@@ -152,13 +152,23 @@ def render_component_radar(
 
     Returns:
         HTML string with embedded Plotly chart, or empty string if
-        Plotly is not available or components is empty
+        Plotly is not available, or fewer than three components are measured.
+        Unmeasured components are not plotted
     """
     if not _PLOTLY_AVAILABLE:
         logger.debug("Plotly not available, skipping radar chart")
         return ""
 
     if not components:
+        return ""
+
+    # An unmeasured component has no score to plot. Drawing its placeholder
+    # 0.0 would read as a measured, terrible result, so it is left out, as an
+    # absent measurement is elsewhere in this module.
+    omitted = [c for c in components if not c.measured]
+    components = [c for c in components if c.measured]
+    if len(components) < 3:
+        # Fewer than three spokes is not a polygon.
         return ""
 
     # Extract data from components
@@ -209,7 +219,8 @@ def render_component_radar(
             bgcolor="rgba(0,0,0,0)",
         ),
         title=dict(
-            text="Quality Component Analysis",
+            text="Quality Component Analysis"
+            + (" (unmeasured components omitted)" if omitted else ""),
             font=dict(size=16, color="#2d3748"),
         ),
         showlegend=False,

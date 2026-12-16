@@ -179,3 +179,39 @@ def test_the_report_says_not_measured_rather_than_a_number(tmp_path):
         assert f"{estimate:.1f}%" not in html, level
         assert "estimated (30 kb/primer)" not in html, level
         assert "nan" not in html.replace("nanomolar", "").replace("nanopore", ""), level
+
+
+def _components(unmeasured=()):
+    from neoswga.core.report.quality import GradeComponent
+
+    return [
+        GradeComponent(
+            name=name,
+            weight=0.2,
+            raw_value=float("nan") if name in unmeasured else 0.8,
+            normalized_score=0.0 if name in unmeasured else 0.8,
+            rating="Not measured" if name in unmeasured else "Good",
+            description="",
+            measured=name not in unmeasured,
+        )
+        for name in ("Coverage", "Specificity", "Uniformity", "Thermodynamics", "Dimer Risk")
+    ]
+
+
+def test_the_radar_leaves_an_unmeasured_component_out():
+    from neoswga.core.report.visualizations import render_component_radar
+
+    html = render_component_radar(_components(unmeasured=("Coverage",)))
+    assert html
+    assert "Specificity" in html
+    assert "Coverage<br>Score" not in html  # no spoke, no hover entry
+    assert "unmeasured components omitted" in html.lower()
+
+
+def test_the_radar_with_nothing_measured_is_empty():
+    from neoswga.core.report.visualizations import render_component_radar
+
+    names = [c.name for c in _components()]
+    assert render_component_radar(_components(unmeasured=tuple(names))) == ""
+    # Too few measured spokes make a degenerate polygon.
+    assert render_component_radar(_components(unmeasured=tuple(names[:3]))) == ""
