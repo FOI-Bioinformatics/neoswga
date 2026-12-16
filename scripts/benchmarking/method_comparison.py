@@ -20,8 +20,8 @@ cell. `--prepare` builds them; a pool whose `step3_df.csv` exists is reused.
 
 THE SEED. `optimize --seed` exists. Whether a method is stochastic is not
 assumed: pass several seeds and the rows say. A seed that changes nothing gives
-identical rows, and the summary records which methods did so rather than
-presenting identical rows as independent replicates.
+identical rows. The script does not test for that; identical rows are to be read
+as repeats of one result, not as independent replicates.
 
 UNKNOWN IS NOT ZERO. A cell that fails, times out or delivers nothing is a row
 carrying its outcome and `None` for every figure; a figure absent from the

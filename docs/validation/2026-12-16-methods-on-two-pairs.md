@@ -29,7 +29,8 @@ decides nothing about the default. `hybrid` stays the default in this plan.
 
 ## Gate
 
-The wMel/*Drosophila* n=12 `hybrid` cell gave `fg_coverage` 0.7334195 and
+This cell was run first, before the other 71, as a check that the harness
+measures the repository's recorded object. The wMel/*Drosophila* n=12 `hybrid` cell gave `fg_coverage` 0.7334195 and
 selectivity density 25.62, the recorded values. The freshly built
 `step3_df.csv` was byte-identical to the one the audit ran on. The harness
 measures the object this repository's records describe.
@@ -103,6 +104,10 @@ density alone. `clique` varies with the seed (coverage range up to 0.105 in one
 cell), so a single `clique` run, as in the audit, is one draw from a spread.
 
 ## Limits of the claim
+
+The gate cell was run from a revision of the script about four minutes older than
+the committed one. This does not weaken the gate: the grid's own wMel n=12
+`hybrid` rows, run under the committed script, reproduce the same figure.
 
 Two pairs, one k (12), one reaction (phi29, 30 C), one pool size per pair, the
 symmetric coverage window, jellyfish counting, one machine. Three seeds
