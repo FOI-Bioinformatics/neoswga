@@ -1,4 +1,4 @@
 {
-  "_comment": "SHA-256 hashes of bundled model files. Add an entry per model after retraining; rf_preprocessing.load_model_safely() rejects unknown hashes unless verify_hash=False is passed explicitly. The bundled RF model ships in skops format (version-tolerant, no arbitrary-code deserialization); regenerate with scripts/convert_model_to_skops.py or scripts/retrain_rf_model.py.",
-  "random_forest_filter.skops": "87202f5f68c394dd566165ea24a500ab5327f21a68b4a6c7dba47de2a6b168f7"
+  "_comment": "SHA-256 hashes of bundled model files. Add an entry per model after retraining; rf_preprocessing.load_model_safely() rejects unknown hashes unless verify_hash=False is passed explicitly. The bundled RF model ships in skops format (version-tolerant, no arbitrary-code deserialization); regenerate with scripts/retrain_rf_model.py. The file was rebuilt in scikit-learn 1.10's tree layout by scripts/migrate_rf_model_sklearn.py (2026-12-17); an archive written by 1.9 or earlier does not load under 1.10.",
+  "random_forest_filter.skops": "cbfec7983f30a9aab8ee86cb9f54783f944edbdf947ceff4905c2ca3a8bc606d"
 }

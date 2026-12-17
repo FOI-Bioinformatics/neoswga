@@ -99,6 +99,8 @@ mypy-extensions==1.1.0
     # via
     #   black
     #   mypy
+narwhals==2.26.0
+    # via scikit-learn
 networkx==3.6.1
     # via neoswga (pyproject.toml)
 nh3==0.3.4
@@ -193,7 +195,7 @@ rpds-py==0.30.0
     #   referencing
 ruff==0.15.11
     # via neoswga (pyproject.toml)
-scikit-learn==1.8.0
+scikit-learn==1.10.0
     # via neoswga (pyproject.toml)
 scipy==1.17.1
     # via
