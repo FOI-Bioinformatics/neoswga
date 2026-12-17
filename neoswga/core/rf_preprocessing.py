@@ -37,9 +37,12 @@ Pre-trained model (random_forest_filter.skops):
     model reproduces that rule and cannot know more than it does. The rule
     rewards the same properties the filter step has already selected for, so
     the default min_amp_pred=10.0 gate -- the rule's own baseline -- removes a
-    median of zero primers in practice. The skops format tolerates minor
-    sklearn version drift; a major sklearn upgrade may still warrant
-    re-validating the model.
+    median of zero primers in practice.
+  - Versions: the archive is tied to scikit-learn's tree layout, which
+    changed in 1.10. A file written by 1.9 does not load under 1.10, nor
+    the reverse, so the bundled file is in the 1.10 layout and 1.10 is the
+    dependency floor. scripts/migrate_rf_model_sklearn.py moved it across
+    without changing a prediction (Known Issue 2).
   - Security: Model integrity verified via SHA-256 hash, then loaded with
     skops.io.load() (no arbitrary code execution; rejects untrusted types).
     The legacy-pickle path (RestrictedUnpickler) remains only for optional
@@ -113,8 +116,9 @@ def _compute_file_hash(filepath: str) -> str:
 #
 # skops 0.15.0 stopped implicitly trusting `sklearn.tree._tree.Tree` and every
 # model-loading test went red on CI while passing on 0.14.0. The archive format
-# is version-tolerant; which types it trusts by default is not, so the set has
-# to be stated rather than assumed. Known Issue 2 in CLAUDE.md records this.
+# did not change between those releases; which types skops trusts by default
+# did, so the set has to be stated rather than assumed. Known Issue 2 in
+# CLAUDE.md records this.
 _TRUSTED_MODEL_TYPES = (
     "sklearn.tree._tree.Tree",
     "sklearn.tree._classes.DecisionTreeRegressor",
