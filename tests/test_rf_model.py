@@ -348,6 +348,30 @@ class TestPredictionRegression:
         "GCTAGCTAGC": 19.03,
     }
 
+    # ------------------------------------------------------------------
+    # Exact scores of the model as exported under scikit-learn 1.8.0,
+    # computed under 1.9.1 from that file before it was migrated to the
+    # 1.10 tree layout (2026-12-17). A re-export that changes the format
+    # must not change a prediction; a retrain is expected to, and then
+    # these are replaced. Tolerance: the forest predicts with n_jobs=-1
+    # and sums the trees in thread-completion order, so the last bit
+    # varies between identical calls (observed: ...382805 and ...382802).
+    # ------------------------------------------------------------------
+    PRE_MIGRATION_SCORES = {
+        "ATCGATCG": 16.260995292382802,
+        "GCGCGCGC": 12.508731172356267,
+        "AAAATTTT": 6.599707390818524,
+        "ATCGATCGATCG": 15.453381059321048,
+        "GCTAGCTAGC": 19.0227125991281,
+    }
+
+    @pytest.mark.parametrize("primer", TEST_PRIMERS)
+    def test_a_format_migration_changes_no_prediction(self, predictions, primer):
+        """The shipped model scores each primer as the pre-migration file did."""
+        assert predictions[primer] == pytest.approx(
+            self.PRE_MIGRATION_SCORES[primer], rel=1e-12, abs=0
+        )
+
     @pytest.mark.parametrize("primer", TEST_PRIMERS)
     def test_score_approximate_stability(self, predictions, primer):
         """Scores should remain within 4.0 of the reference values.

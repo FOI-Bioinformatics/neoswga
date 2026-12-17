@@ -39,7 +39,9 @@ dependencies = [
     "numpy>=1.24,<3",
     "pandas>=1.5,<4",
     "scipy>=1.10,<2",
-    "scikit-learn>=1.7,<2",
+    # 1.10 changed the tree layout and the bundled model is written in it;
+    # 1.9 cannot read it (Known Issue 2).
+    "scikit-learn>=1.10,<2",
     "skops>=0.11,<1",
     "h5py>=3.0,<4",
     "networkx>=2.8,<4",

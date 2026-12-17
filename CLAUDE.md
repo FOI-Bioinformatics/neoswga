@@ -376,7 +376,9 @@ Full text: [docs/development/KNOWN_ISSUES.md](docs/development/KNOWN_ISSUES.md).
 
 1. **Large backgrounds**: `build-filter` exists, but exact counting of hg38 at
    k=12 is minutes and a 138 MB table. Measure before reaching for it.
-2. **skops**: the format is version-tolerant, its default trust list is not;
+2. **skops**: the archive is tied to scikit-learn's tree layout -- 1.10 changed
+   it, the bundled model is in the 1.10 layout, and 1.10 is the floor -- and
+   skops' default trust list changes between releases;
    `rf_preprocessing._TRUSTED_MODEL_TYPES` names what a model may reconstruct.
 3. **Memory**: a background table is held as a dict on the OCCUPANCY path,
    not by `filter`'s frequency gate, which has batched via `counts_for`

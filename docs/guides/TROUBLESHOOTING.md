@@ -174,16 +174,20 @@ model (the model is not loaded by default -- see
 [The `prepare-candidates` stage](../development/implementation-notes.md#the-prepare-candidates-stage)):
 
 ```
+TypeError: __cinit__() takes exactly 3 positional arguments (4 given)
 ValueError: node array from the pickle has an incompatible dtype
 ```
 
 **Cause:** The pre-trained random forest model in
-`neoswga/core/models/random_forest_filter.skops` was serialized with a specific
-scikit-learn version. Major version changes can break deserialization.
+`neoswga/core/models/random_forest_filter.skops` is stored in scikit-learn's
+tree layout, which changed in 1.10. The bundled file is in the 1.10 layout and
+does not load under 1.9 or earlier (the first error above); a file written by
+1.9 does not load under 1.10 either (`takes exactly 4 positional arguments
+(3 given)`).
 
 **Solution:**
 
-1. Ensure scikit-learn is installed within the supported range: `pip install 'scikit-learn>=1.0,<2'`
+1. Ensure scikit-learn is installed within the supported range: `pip install 'scikit-learn>=1.10,<2'`
 2. If the model still fails to load, retrain it:
    ```bash
    python scripts/retrain_rf_model.py --output neoswga/core/models/random_forest_filter.skops

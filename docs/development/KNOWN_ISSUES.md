@@ -12,10 +12,23 @@ position and are left there.
 
 1. **Large background genomes**: Use `neoswga build-filter` to pre-build a Bloom filter for human genome. Note this is not always needed: at k=12 exact jellyfish counting of the whole human genome costs about 7 minutes and a 138 MB table (8,368,418 canonical 12-mers), which is well within reach. The Bloom path matters at longer k, where the count table stops being small. Measure before reaching for it -- the sampled-index path has its own resolution trap (see `_warn_if_sample_too_sparse`).
 
-2. **sklearn compatibility**: The RF model ships in skops format (version-tolerant, no arbitrary-code deserialization), so minor sklearn upgrades no longer require retraining. A major sklearn upgrade may still warrant re-validating the model.
+2. **sklearn compatibility**: The RF model ships in skops format (no arbitrary-code deserialization). The archive is not independent of the scikit-learn version: it stores each tree's constructor arguments and node array, and scikit-learn 1.10 changed both -- categorical splits added a fourth `Tree` argument (`n_categories`) and two node fields (`left_cat_bitset`, `split_kind`).
 
-   **The format is version-tolerant; its default trust list is not**, and the
-   two are easy to conflate. skops 0.15.0 stopped implicitly trusting
+   On 2026-12-17 CI resolved scikit-learn 1.10.0 and every model-loading test
+   failed with `__cinit__() takes exactly 4 positional arguments (3 given)`, on
+   a commit that had passed under 1.9.1 on 2026-11-24. 1.10 does not upgrade an
+   older node array, and an archive written by 1.10 fails under 1.9.1 the same
+   way in reverse, so one file cannot serve both. The bundled file was rebuilt
+   in the 1.10 layout by `scripts/migrate_rf_model_sklearn.py`, which refuses to
+   write unless every tree returns the same leaf and value on 20,005 reference
+   rows, and the dependency floor is now `scikit-learn>=1.10`. A later layout
+   change will need the same treatment. `tests/test_rf_model.py` pins the five
+   reference scores to 1e-12 relative, so a migration that moves a prediction
+   fails; the older +/-4.0 stability check did not notice a change of that size
+   (`docs/validation/2026-12-17-the-model-across-sklearn-1-10.md`).
+
+   **Which types skops trusts by default also changes between releases**, and
+   the two are easy to conflate. skops 0.15.0 stopped implicitly trusting
    `sklearn.tree._tree.Tree`, and every model-loading test went red on CI while
    passing locally on 0.14.0 -- `pip install -e ".[dev]"` resolves
    `skops>=0.11,<1` to whatever is newest, and `requirements-dev.lock` is not

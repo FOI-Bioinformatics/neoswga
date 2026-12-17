@@ -6,6 +6,13 @@ All notable changes to NeoSWGA are documented in this file.
 
 ### Changed
 
+- **scikit-learn 1.10 is now the minimum (was 1.7).** 1.10 changed the decision
+  tree layout, and the bundled random forest written under 1.8 failed to load
+  under it, which took CI red on 2026-12-17. The model was rebuilt in the 1.10
+  layout without retraining: every tree returns the same leaf and value on
+  20,005 reference rows, including rows with missing values. A file in the new
+  layout does not load under 1.9, hence the floor. Only
+  `prepare-candidates --amp-model` reads the model.
 - **`max_sets` defaults to 1 (was 5).** `export`, `interpret` and `report` read
   set 0, so the default spent most of `optimize` on alternatives they ignore.
   On wMel against Drosophila (k=12, 12 primers, hybrid) `optimize` took 22.9 s
