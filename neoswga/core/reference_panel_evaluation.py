@@ -88,6 +88,12 @@ STATUS_UNAVAILABLE = "unavailable"
 SOURCE_POSITIONS = "positions"
 SOURCE_COUNTS = "counts"
 
+#: What a caller may ask for. `auto` takes positions where an index exists or a
+#: scan is allowed, and counts otherwise; `counts` takes counts regardless.
+ROUTE_AUTO = "auto"
+ROUTE_COUNTS = SOURCE_COUNTS
+ROUTES = (ROUTE_AUTO, ROUTE_COUNTS)
+
 
 @dataclass(frozen=True)
 class ReferenceSpec:
@@ -95,8 +101,18 @@ class ReferenceSpec:
 
     `scan` is the cost decision, and it belongs to the caller: finding
     positions in a reference with no index holds that reference in memory, so a
-    command evaluating a 3.3 Gb host asks for the counts route instead and gets
-    `coverage` as unavailable rather than as zero.
+    command evaluating a 3.3 Gb host sets `scan=False`. It forbids reading the
+    FASTA for positions and nothing more: a reference that has a position index
+    is still measured from that index, which holds no genome in memory and is
+    the only route that yields coverage. One with neither an index nor a scan
+    falls to the counts route and gets `coverage` as unavailable rather than as
+    zero.
+
+    `route` chooses the route outright. `"auto"` (the default) is the rule just
+    described; `"counts"` measures through `kmer_tables.counts_for` even where
+    an index exists. Without it the counts route could not be reached for an
+    indexed reference, so a check that the two routes agree compared positions
+    with positions (defect 2 of 2026-10-02).
     """
 
     prefix: str
@@ -105,10 +121,13 @@ class ReferenceSpec:
     role: str
     circular: bool = False
     scan: bool = True
+    route: str = "auto"
 
     def __post_init__(self):
         if self.role not in (ROLE_TARGET, ROLE_HOST):
             raise ValueError(f"role must be {ROLE_TARGET!r} or {ROLE_HOST!r}, got {self.role!r}")
+        if self.route not in ROUTES:
+            raise ValueError(f"route must be one of {ROUTES}, got {self.route!r}")
 
 
 class PanelSources:
@@ -386,6 +405,8 @@ def _position_groups(specs: Sequence[ReferenceSpec]) -> list[list[ReferenceSpec]
     """
     groups: dict[tuple[str, bool, bool], list[ReferenceSpec]] = {}
     for spec in specs:
+        if spec.route == ROUTE_COUNTS:
+            continue
         scanning = _scan_possible(spec)
         if not scanning and not _index_exists(spec.prefix):
             continue
