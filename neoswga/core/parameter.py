@@ -955,6 +955,25 @@ def _apply_params_only_keys(data: dict) -> None:
     candidate_retention = data["candidate_retention"] = data.get("candidate_retention", "all_qc")
 
 
+def _measure_genome_gc(fg_genomes) -> float | None:
+    """GC fraction over every target genome, or None when they hold no bases.
+
+    Streamed through `GenomeLoader.measure_genome`, one record at a time:
+    loading each genome whole to count two letters held it twice over.
+    """
+    import neoswga.core.genome_io as genome_io
+
+    loader = genome_io.GenomeLoader()
+    gc_count = 0
+    total_length = 0
+    for fg_genome in fg_genomes:
+        stats = loader.measure_genome(fg_genome)
+        # The integer count back from its fraction: exact below 2**53 bases.
+        gc_count += round(stats.gc_content * stats.total_length)
+        total_length += stats.total_length
+    return gc_count / total_length if total_length > 0 else None
+
+
 def get_params(args):
     """
     Writes the arguments of a pipeline instance to a json file for future use.
@@ -1429,30 +1448,13 @@ def get_params(args):
                 data["genome_gc"] = cached
             else:
                 try:
-                    gc_count = 0
-                    total_length = 0
-
-                    # Use genome_io for automatic gzip/zip detection
-                    import neoswga.core.genome_io as genome_io
-
-                    loader = genome_io.GenomeLoader()
-
-                    for fg_genome in data["fg_genomes"]:
-                        # Load genome with automatic compression detection
-                        sequence = loader.load_genome(fg_genome, return_stats=False)
-                        seq_upper = sequence.upper()
-                        gc_count += seq_upper.count("G") + seq_upper.count("C")
-                        total_length += len(seq_upper)
-
-                    if total_length > 0:
-                        data["genome_gc"] = gc_count / total_length
+                    data["genome_gc"] = _measure_genome_gc(data["fg_genomes"])
+                    if data["genome_gc"] is not None:
                         write_cached_gc(
                             data.get("data_dir"),
                             data["fg_genomes"],
                             data["genome_gc"],
                         )
-                    else:
-                        data["genome_gc"] = None
                 except Exception as e:
                     logger.debug(f"Ignored error calculating genome GC: {e}")
                     data["genome_gc"] = None

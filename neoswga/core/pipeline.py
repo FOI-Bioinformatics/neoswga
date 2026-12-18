@@ -727,16 +727,18 @@ def check_genome_inputs(paths):
             problems.append(f"{path}: file not found")
             continue
         try:
-            loader = GenomeLoader()
-            sequence = loader.load_genome(path, return_stats=True)
+            # Measured, not loaded: only the length and the N count are read
+            # here, and loading kept the whole genome twice over before the
+            # counter started (6.21 GiB for hg38).
+            stats = GenomeLoader().measure_genome(path)
         except Exception as exc:
             # An unreadable or non-FASTA file lands here: the HTML-error-page
             # case reaches this branch rather than reaching jellyfish.
             problems.append(f"{path}: could not be read as FASTA ({exc})")
             continue
 
-        length = len(sequence)
-        usable = length - sequence.upper().count("N")
+        length = stats.total_length
+        usable = length - stats.n_count
         if length == 0:
             problems.append(
                 f"{path}: contains no sequence (0 bp). A header with no bases is "
@@ -753,8 +755,7 @@ def check_genome_inputs(paths):
             )
             continue
 
-        stats = getattr(loader, "last_stats", None)
-        n_fraction = getattr(stats, "n_fraction", 0.0) or 0.0
+        n_fraction = stats.n_fraction
         detail = f"{os.path.basename(path)}: {length:,} bp"
         if n_fraction > 0.10:
             detail += f", {n_fraction:.1%} N"

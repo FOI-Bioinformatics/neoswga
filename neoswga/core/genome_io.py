@@ -230,6 +230,62 @@ class GenomeLoader:
 
         return full_sequence
 
+    def measure_genome(self, file_path: str | Path) -> GenomeStats:
+        """The statistics `load_genome(return_stats=True)` records, one record at a time.
+
+        For a caller that needs a length, an N count or the GC content and not
+        the sequence. `load_genome` keeps every record and their concatenation
+        alive at once, which is 6.21 GiB for hg38; this holds one record. The
+        counts are taken on each record's `Seq` in both cases, which is what
+        upper-casing and then counting gives, without the upper-cased copy.
+
+        The same parser as `load_genome`, so the same files are refused: text
+        before the first header (a saved HTML error page) and a file with no
+        record both raise `ValueError`.
+        """
+        file_path = Path(file_path)
+        format_type = self.detect_format(file_path)
+        if format_type == "fasta.gz":
+            file_handle = self._open_gzip(file_path)
+        elif format_type == "fasta.zip":
+            file_handle = self._open_zip(file_path)
+        else:
+            file_handle = self._open_plain(file_path)
+
+        sequence_lengths = []
+        total_n = 0
+        gc_count = 0
+        try:
+            for record in SeqIO.parse(file_handle, "fasta"):
+                seq = record.seq
+                sequence_lengths.append(len(seq))
+                total_n += seq.count("N") + seq.count("n")
+                gc_count += seq.count("G") + seq.count("g") + seq.count("C") + seq.count("c")
+        finally:
+            file_handle.close()
+            if hasattr(self, "_zip_file") and self._zip_file:
+                self._zip_file.close()
+                self._zip_file = None
+
+        if not sequence_lengths:
+            raise ValueError(f"No sequences found in: {file_path}")
+
+        total_length = sum(sequence_lengths)
+        self.last_stats = GenomeStats(
+            file_path=file_path,
+            file_format=format_type,
+            total_sequences=len(sequence_lengths),
+            total_length=total_length,
+            gc_content=gc_count / total_length if total_length > 0 else 0.0,
+            n_count=total_n,
+            n_fraction=total_n / total_length if total_length > 0 else 0.0,
+            sequence_lengths=sequence_lengths,
+            mean_length=total_length / len(sequence_lengths),
+            max_length=max(sequence_lengths),
+            min_length=min(sequence_lengths),
+        )
+        return self.last_stats
+
     def get_stats(self) -> GenomeStats | None:
         """
         Get statistics from last loaded genome.
