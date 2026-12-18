@@ -61,10 +61,25 @@ def _build_scenario(tmp_path, overrides: dict):
 
 @pytest.fixture
 def scenario_workdir():
+    """A tmpdir, with the module globals the step sets restored afterwards.
+
+    The step points `parameter.data_dir` and the pipeline's prefixes at this
+    tmpdir, which is deleted below. Left in place, they sent the next test's
+    output into a directory that no longer exists
+    (`tests/test_scenario_tests_leave_no_parameter_state.py`).
+    """
+    import neoswga.core.pipeline as pipeline_mod
+    from neoswga.core import parameter
+
+    snapshots = [(vars(module), dict(vars(module))) for module in (parameter, pipeline_mod)]
     tmpdir = Path(tempfile.mkdtemp(prefix="neoswga_scenario_"))
     original_cwd = os.getcwd()
     yield tmpdir
     os.chdir(original_cwd)
+    for current, snapshot in snapshots:
+        for key in [k for k in current if k not in snapshot]:
+            del current[key]
+        current.update(snapshot)
     shutil.rmtree(tmpdir, ignore_errors=True)
 
 
