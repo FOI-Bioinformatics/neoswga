@@ -150,10 +150,11 @@ def _reference_specs(args, prefixes, genomes, lengths, bg_prefixes, bg_genomes, 
     """One `ReferenceSpec` per genome, targets and hosts together.
 
     Prefix, genome and length travel together on each spec. The hosts given by
-    `--background` are scanned only when `--scan-background` says so; otherwise
-    their sites come from k-mer counts and their coverage is reported as
-    unavailable with that as the reason, which is the honest answer for a
-    host-sized genome rather than a zero.
+    `--background` are scanned only when `--scan-background` says so. Otherwise
+    a host with a position index is measured from that index, and one without
+    comes from k-mer counts with its coverage reported as unavailable for that
+    reason, which is the honest answer for a host-sized genome rather than a
+    zero.
     """
     from neoswga.core import parameter
     from neoswga.core.reference_panel_evaluation import ROLE_HOST, ROLE_TARGET, ReferenceSpec
