@@ -196,3 +196,65 @@ def test_occupancy_weighted_coverage_agrees_as_well(with_conditions, seed):
     for field in FIELDS:
         expected, actual = getattr(full, field), getattr(light, field)
         assert actual == pytest.approx(expected), field
+
+
+def _directional(optimizer, conditions):
+    """The same pair under the directional coverage geometry.
+
+    Every fixture above is symmetric, where a site's orientation changes
+    nothing, so the agreement could not see that the focused evaluator pooled
+    both strands and extended every site forward: on one panel it reported
+    fg_coverage 0.5400 where `compute_metrics` reports 0.4500 (defect 7 of
+    2026-10-02, still present on 2026-12-18). The search scores panels with
+    the focused evaluator, so a directional run optimized a figure it did not
+    report.
+    """
+    _ensure_optimizers_registered()
+    return OptimizerFactory.create(
+        "hybrid",
+        optimizer.cache,
+        optimizer.fg_prefixes,
+        optimizer.fg_seq_lengths,
+        optimizer.bg_prefixes,
+        optimizer.bg_seq_lengths,
+        config=OptimizerConfig(
+            extension_reach=3_000, coverage_geometry="directional", verbose=False
+        ),
+        conditions=conditions,
+        polymerase="phi29",
+    )
+
+
+@pytest.fixture(scope="module", params=["no conditions", "phi29 at 30 C"])
+def directional(request, built):
+    from neoswga.core.reaction_conditions import ReactionConditions
+
+    optimizer, primers = built
+    conditions = None if request.param == "no conditions" else ReactionConditions(temp=30.0)
+    return _directional(optimizer, conditions), primers
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_the_directional_geometry_agrees_as_well(directional, seed):
+    optimizer, primers = directional
+    rng = random.Random(2000 + seed)
+    panel = rng.sample(primers, rng.randint(1, len(primers)))
+
+    full = optimizer.compute_metrics(panel)
+    light = compute_pool_metrics(optimizer, panel)
+
+    for field in FIELDS:
+        expected, actual = getattr(full, field), getattr(light, field)
+        if expected is None or actual is None:
+            assert expected is actual, f"{field}: {expected!r} against {actual!r}"
+        else:
+            assert actual == pytest.approx(expected), field
+
+
+def test_the_directional_fixture_can_tell_the_geometries_apart(built, directional):
+    """The control: if both geometries gave one figure, agreement would prove nothing."""
+    symmetric, primers = built
+    optimizer, _ = directional
+    assert optimizer.compute_metrics(primers).fg_coverage != pytest.approx(
+        symmetric.compute_metrics(primers).fg_coverage
+    )
