@@ -119,21 +119,17 @@ def compute_pool_metrics(optimizer, primers: list[str]) -> PoolMetrics:
         )
         return PoolMetrics(0.0, None, 0.0, 0, float("inf"), empty_bg, None)
 
-    fg_by_prefix = {prefix: set() for prefix in optimizer.fg_prefixes}
-    bg_by_prefix = {prefix: set() for prefix in optimizer.bg_prefixes}
-    fg_positions_by_primer = {prefix: {} for prefix in optimizer.fg_prefixes}
-
-    for primer in primers:
-        for prefix in optimizer.fg_prefixes:
-            positions = optimizer.get_primer_positions(primer, prefix, "both")
-            fg_by_prefix[prefix].update(positions.tolist())
-            fg_positions_by_primer[prefix][primer] = positions.tolist()
-        for prefix in optimizer.bg_prefixes:
-            positions = optimizer.get_primer_positions(primer, prefix, "both")
-            bg_by_prefix[prefix].update(positions.tolist())
-
-    fg_by_prefix = {p: sorted(v) for p, v in fg_by_prefix.items()}
-    bg_by_prefix = {p: sorted(v) for p, v in bg_by_prefix.items()}
+    # Gathered by the same method `compute_metrics` uses, so the two cannot
+    # disagree about orientation. Pooling both strands here and handing the
+    # coverage helpers no reverse sites extended every site forward under the
+    # directional geometry: 0.5400 against the full evaluator's 0.4500 on one
+    # panel, while the search scored panels with this one.
+    fg_positions_by_primer: dict[str, dict[str, list[int]]] = {p: {} for p in optimizer.fg_prefixes}
+    fg_rev_by_primer: dict[str, dict[str, list[int]]] = {p: {} for p in optimizer.fg_prefixes}
+    directional, gathered = optimizer._gather_sites(
+        primers, fg_positions_by_primer, fg_rev_by_primer
+    )
+    fg_by_prefix, bg_by_prefix = gathered["fg"], gathered["bg"]
 
     # Both through the same helpers `compute_metrics` uses, so the two
     # evaluators cannot disagree about either figure -- including about whether
@@ -142,7 +138,10 @@ def compute_pool_metrics(optimizer, primers: list[str]) -> PoolMetrics:
     # per-target ones confined to each record (audit F3). See
     # `core/target_coverage.py`.
     fg_coverage = optimizer._coverage_over_prefixes(
-        fg_by_prefix, optimizer.fg_prefixes, optimizer.fg_seq_lengths
+        gathered["fg_forward"] if directional else fg_by_prefix,
+        optimizer.fg_prefixes,
+        optimizer.fg_seq_lengths,
+        reverse_by_prefix=gathered["fg_reverse"] if directional else None,
     )
     target_coverage = optimizer._confined_coverage_by_target(fg_by_prefix)
 
@@ -151,7 +150,11 @@ def compute_pool_metrics(optimizer, primers: list[str]) -> PoolMetrics:
         total = optimizer.fg_total_length
         effective_fg_coverage = (
             sum(
-                optimizer._compute_effective_coverage(fg_positions_by_primer[prefix], length)
+                optimizer._compute_effective_coverage(
+                    fg_positions_by_primer[prefix],
+                    length,
+                    reverse_by_primer=fg_rev_by_primer.get(prefix) if directional else None,
+                )
                 * length
                 for prefix, length in zip(
                     optimizer.fg_prefixes, optimizer.fg_seq_lengths, strict=True
@@ -183,7 +186,10 @@ def compute_pool_metrics(optimizer, primers: list[str]) -> PoolMetrics:
     bg_coverage = None
     if optimizer.bg_prefixes and int(sum(optimizer.bg_seq_lengths or [])) > 0:
         bg_coverage = optimizer._coverage_over_prefixes(
-            bg_by_prefix, optimizer.bg_prefixes, optimizer.bg_seq_lengths
+            gathered["bg_forward"] if directional else bg_by_prefix,
+            optimizer.bg_prefixes,
+            optimizer.bg_seq_lengths,
+            reverse_by_prefix=gathered["bg_reverse"] if directional else None,
         )
 
     gaps = []
