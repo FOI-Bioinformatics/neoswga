@@ -825,16 +825,12 @@ def step1():
     logger.info("Running jellyfish for foreground...")
     for i, fg_prefix in enumerate(fg_prefixes):
         genome_name = os.path.basename(fg_genomes[i])
-        # Check library for pre-calculated k-mers
-        if library is not None:
-            lib_entry = library.get(os.path.splitext(genome_name)[0])
-            if lib_entry and library.has_kmers_for_range(lib_entry.name, min_k, max_k):
-                logger.info(f"  Using pre-calculated k-mers from genome library for {genome_name}")
-                lib_prefix = lib_entry.kmer_prefix
-                # Symlink library k-mer files to expected location
-                for k in range(min_k, max_k + 1):
-                    kmer_tables.link_table(lib_prefix, fg_prefix, k)
-                continue
+        # Reused only if the library's tables were counted from this genome.
+        if library is not None and library.link_counted_tables(
+            fg_genomes[i], fg_prefix, min_k, max_k
+        ):
+            logger.info(f"  Using pre-calculated k-mers from genome library for {genome_name}")
+            continue
         with progress_context(f"  Foreground {i+1}/{len(fg_prefixes)}: {genome_name}"):
             run_jellyfish(fg_genomes[i], fg_prefix, min_k, max_k, cpus=jellyfish_cpus)
 
@@ -842,17 +838,11 @@ def step1():
         logger.info("Running jellyfish for background...")
         for i, bg_prefix in enumerate(bg_prefixes):
             genome_name = os.path.basename(bg_genomes[i])
-            # Check library for pre-calculated k-mers
-            if library is not None:
-                lib_entry = library.get(os.path.splitext(genome_name)[0])
-                if lib_entry and library.has_kmers_for_range(lib_entry.name, min_k, max_k):
-                    logger.info(
-                        f"  Using pre-calculated k-mers from genome library for {genome_name}"
-                    )
-                    lib_prefix = lib_entry.kmer_prefix
-                    for k in range(min_k, max_k + 1):
-                        kmer_tables.link_table(lib_prefix, bg_prefix, k)
-                    continue
+            if library is not None and library.link_counted_tables(
+                bg_genomes[i], bg_prefix, min_k, max_k
+            ):
+                logger.info(f"  Using pre-calculated k-mers from genome library for {genome_name}")
+                continue
             with progress_context(f"  Background {i+1}/{len(bg_prefixes)}: {genome_name}"):
                 run_jellyfish(bg_genomes[i], bg_prefix, min_k, max_k, cpus=jellyfish_cpus)
 

@@ -22,6 +22,7 @@ Usage:
     prefix = library.get_kmer_prefix('human-grch38')
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -33,6 +34,17 @@ from pathlib import Path
 from neoswga.core import kmer_tables
 
 logger = logging.getLogger(__name__)
+
+
+def _recorded_counter(prefix: str, k: int) -> str | None:
+    """The counter a table's provenance record names, or None if unreadable."""
+    from neoswga.core.kmer_counter import table_provenance_path
+
+    try:
+        with open(table_provenance_path(prefix, k)) as fh:
+            return json.load(fh).get("counter")
+    except (OSError, ValueError):
+        return None
 
 
 @dataclass
@@ -329,6 +341,63 @@ class GenomeLibrary:
         for k in range(min_k, max_k + 1):
             if not kmer_tables.table_exists(entry.kmer_prefix, k):
                 return False
+        return True
+
+    def link_counted_tables(
+        self, genome_path: str, dst_prefix: str, min_k: int, max_k: int
+    ) -> bool:
+        """Link this genome's library tables to `dst_prefix`, if the library has them.
+
+        The entry is looked up by the genome's file name without its extension,
+        and then trusted only if every table in the range carries a provenance
+        record naming THIS genome's content (`kmer_counter._table_is_current`).
+        Before this check a different assembly saved under the same file name
+        reused the other genome's counts (defect 3 of 2026-10-02). An entry
+        whose tables have no record, which is every entry added before the
+        record existed, is unknown, and step 1's rule for an unknown table is
+        to count it.
+
+        Each linked table gets its own provenance record at `dst_prefix`, so
+        step 2's check can read it; a link with no record was unknown to that
+        check and passed it. A table already at `dst_prefix` that was not
+        counted from this genome is removed first, because `link_table` leaves
+        an existing destination alone.
+
+        Returns True when every k in the range is now served from a table
+        counted from this genome, and False when the caller must count.
+        """
+        from neoswga.core.kmer_counter import (
+            _table_is_current,
+            _write_table_provenance,
+            table_provenance_path,
+        )
+
+        name = os.path.splitext(os.path.basename(genome_path))[0]
+        entry = self.get(name)
+        if entry is None or not self.has_kmers_for_range(name, min_k, max_k):
+            return False
+        if not all(
+            _table_is_current(entry.kmer_prefix, genome_path, k) for k in range(min_k, max_k + 1)
+        ):
+            logger.info(
+                "Genome library entry %r was not counted from %s; counting it instead.",
+                name,
+                genome_path,
+            )
+            return False
+
+        for k in range(min_k, max_k + 1):
+            if os.path.exists(table_provenance_path(dst_prefix, k)) and _table_is_current(
+                dst_prefix, genome_path, k
+            ):
+                continue
+            for stale in kmer_tables.table_files(dst_prefix, k):
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(stale)
+            kmer_tables.link_table(entry.kmer_prefix, dst_prefix, k)
+            _write_table_provenance(
+                dst_prefix, genome_path, k, counter=_recorded_counter(entry.kmer_prefix, k)
+            )
         return True
 
     def _calculate_genome_stats(self, fasta_path: str) -> tuple[int, float]:
