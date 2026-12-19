@@ -30,6 +30,7 @@ from neoswga.cli._params_preread import (
     apply_polymerase_choice,
     optimization_method_from_params,
     polymerase_from_params,
+    settle_optimize_polymerase,
     target_size_from_params,
 )
 from neoswga.cli._step4_reporting import (
@@ -741,6 +742,10 @@ def run_step4(args):
 
         # Set json_file if provided
         merge_args_to_parameter(args, parameter, ["json_file"])
+
+        # A flag is applied to the whole step, or refused when the pool was
+        # filtered for another enzyme; see settle_optimize_polymerase.
+        settle_optimize_polymerase(parameter, args)
 
         # `--polymerase` wins, then params.json, then the adapted global. The
         # flag is resolved there because this handler never merges it.
