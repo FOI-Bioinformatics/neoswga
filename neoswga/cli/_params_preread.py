@@ -133,6 +133,11 @@ def settle_optimize_polymerase(parameter, args):
 
     from neoswga.core import pipeline as core_pipeline
 
+    # `_initialize` takes no path; it reads this global, and an unset one
+    # loads nothing (tests/test_params_reach_the_command.py).
+    json_file = getattr(args, "json_file", None)
+    if json_file:
+        parameter.json_file = json_file
     core_pipeline._initialize()
     pool, source = _pool_polymerase(parameter)
     if pool is not None and requested != pool:
