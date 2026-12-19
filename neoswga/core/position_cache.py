@@ -111,7 +111,7 @@ class PositionCache:
         primers: list[str],
         *,
         genome_paths: list[str] | None = None,
-        circular: bool = False,
+        circular: bool | Sequence[bool] = False,
         on_missing: str = "warn",
         on_unindexed_prefix: str = "error",
     ):
@@ -124,7 +124,12 @@ class PositionCache:
             genome_paths: FASTA paths aligned with ``fname_prefixes``. Required
                 for ``on_missing='scan'``.
             circular: Whether the genomes are circular (affects wrap-around
-                matches when scanning).
+                matches when scanning). One bool applies to every prefix; a
+                sequence aligned with ``fname_prefixes`` gives each genome its
+                own geometry, which a design needs because a circular target
+                (`fg_circular`) and a linear host (`bg_circular`) are the usual
+                pair. A list passed where one bool was expected used to read as
+                True for every genome.
             on_unindexed_prefix: What to do when `get_positions` is asked for
                 a prefix this cache was not built over. ``'error'`` (default)
                 raises; anything else warns once per prefix and returns empty.
@@ -166,7 +171,18 @@ class PositionCache:
         self._indexed_prefixes = set(fname_prefixes)
         self._warned_prefixes = set()
         self.genome_paths = genome_paths
-        self.circular = circular
+        if isinstance(circular, bool):
+            self._circular_by_prefix = {prefix: circular for prefix in fname_prefixes}
+        else:
+            flags = [bool(flag) for flag in circular]
+            if len(flags) != len(fname_prefixes):
+                raise ValueError(
+                    f"circular has {len(flags)} entries but fname_prefixes has "
+                    f"{len(fname_prefixes)}; give one bool, or one per prefix"
+                )
+            self._circular_by_prefix = dict(zip(fname_prefixes, flags, strict=True))
+        # Kept for callers that read it: True only when every genome is circular.
+        self.circular = all(self._circular_by_prefix.values()) if fname_prefixes else bool(circular)
         self.on_missing = on_missing
         self.on_unindexed_prefix = on_unindexed_prefix
         # (prefix, primer) pairs that produced no cached positions -- i.e. whose
@@ -288,7 +304,9 @@ class PositionCache:
                 # not bind" rather than "we only looked at one strand".
                 rc_map = {p: reverse_complement(p) for p in primer_list}
                 query = list({*primer_list, *rc_map.values()})
-                found = _ss.get_all_positions_per_k(query, genome_path, circular=self.circular)
+                found = _ss.get_all_positions_per_k(
+                    query, genome_path, circular=self._circular_by_prefix[prefix]
+                )
                 for primer in primer_list:
                     fwd = found.get(primer) or []
                     rev = found.get(rc_map[primer]) or []

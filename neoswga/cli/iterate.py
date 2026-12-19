@@ -14,6 +14,7 @@ from neoswga.cli._common import (
     _apply_seed,
     _record_run_manifest,
     collect_primers_from_args,
+    design_circular,
     design_genomes,
     design_position_cache,
     merge_args_to_parameter,
@@ -358,7 +359,10 @@ def run_expand_primers(args):
         # indistinguishable downstream from a perfectly specific panel.
         # Scans fixed primers the index does not hold; see `design_position_cache`.
         cache = design_position_cache(
-            fg_prefixes + bg_prefixes, all_primers, design_genomes(parameter)
+            fg_prefixes + bg_prefixes,
+            all_primers,
+            design_genomes(parameter),
+            design_circular(parameter),
         )
 
         context, candidate_source, candidates = _open_expansion_source(parameter, args, candidates)
