@@ -107,6 +107,74 @@ def apply_polymerase_choice(parameter, args):
     parameter.retune_for_polymerase(parameter, requested)
 
 
+def settle_optimize_polymerase(parameter, args):
+    """Apply `optimize --polymerase` to the whole step, or refuse it.
+
+    The flag used to reach only the coverage reach and `--auto-size`, while
+    step 4 built its reaction conditions -- the Tm model and the dimer screen
+    at the reaction temperature -- from params.json. `--polymerase bst` on a
+    phi29 params file scored coverage for one enzyme and screened for another.
+
+    Applying it to step 4 alone cannot be made consistent: the candidate pool
+    was filtered for an enzyme, and retuning to another moves the Tm window and
+    the primer length range away from what `filter` used. So the flag is
+    compared with the enzyme the pool was filtered for -- the recorded `filter`
+    step, else the configured one. A different enzyme is refused, naming the
+    route that works; the same enzyme is applied as `filter` applies it.
+
+    No flag does nothing, and in particular initialises nothing.
+    """
+    from neoswga.core.registry.polymerases import resolve_polymerase_name
+
+    flag = getattr(args, "polymerase", None)
+    requested = resolve_polymerase_name(flag) if isinstance(flag, str) else None
+    if requested is None:
+        return
+
+    from neoswga.core import pipeline as core_pipeline
+
+    core_pipeline._initialize()
+    pool, source = _pool_polymerase(parameter)
+    if pool is not None and requested != pool:
+        from neoswga.core.exceptions import InvalidDesignRequest
+
+        raise InvalidDesignRequest(
+            "polymerase",
+            f"--polymerase {requested} differs from {pool}, the enzyme the "
+            f"candidate pool was filtered for ({source}). Step 4 cannot change "
+            f"the enzyme on its own: the Tm window and primer lengths the pool "
+            f'was selected under belong to {pool}. Set "polymerase": '
+            f'"{requested}" in params.json and re-run from `neoswga filter`, '
+            f"or drop the flag",
+            value=requested,
+        )
+    apply_polymerase_choice(parameter, args)
+
+
+def _pool_polymerase(parameter):
+    """The enzyme the candidate pool was filtered for, and where that was read.
+
+    The recorded `filter` step first: `filter --polymerase` and the GC-adaptive
+    strategy both change the enzyme without changing params.json, and the
+    manifest records what the step ran under. With no record, the configured
+    enzyme, which is what `filter` would have used.
+    """
+    from neoswga.core.registry.polymerases import resolve_polymerase_name
+
+    data_dir = getattr(parameter, "data_dir", None)
+    if data_dir:
+        from neoswga.core.run_manifest import read_effective_conditions
+
+        recorded = read_effective_conditions(str(data_dir), step="filter") or {}
+        enzyme = recorded.get("polymerase")
+        resolved = resolve_polymerase_name(enzyme) if isinstance(enzyme, str) else None
+        if resolved is not None:
+            return resolved, "the recorded filter step"
+    configured = getattr(parameter, "polymerase", None)
+    resolved = resolve_polymerase_name(configured) if isinstance(configured, str) else None
+    return resolved, "params.json"
+
+
 def polymerase_from_params(parameter, default="phi29", args=None):
     """Resolve the polymerase for a command, at command time.
 
