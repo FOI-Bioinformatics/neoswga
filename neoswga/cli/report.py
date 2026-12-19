@@ -253,14 +253,18 @@ def _load_primer_positions(results_dir, primers, params_file=None):
     """
     from neoswga.cli._common import design_position_cache
 
-    _, prefixes, genomes = _run_targets(results_dir, params_file)
+    params, prefixes, genomes = _run_targets(results_dir, params_file)
     if len(prefixes) != 1:
         raise ValueError(
             f"BED/BedGraph export writes one target and the run lists "
             f"{len(prefixes)} (fg_prefixes); each would need its own chromosome name."
         )
     prefix = prefixes[0]
-    cache = design_position_cache(prefixes, primers, genomes[:1] if genomes else [])
+    # `fg_circular` is True when absent, as `get_params` resolves it; a scan
+    # under the wrong geometry misses or invents a site across the origin.
+    circular = params.get("fg_circular")
+    circular = True if circular is None else bool(circular)
+    cache = design_position_cache(prefixes, primers, genomes[:1] if genomes else [], circular)
     return {
         primer: [(int(x), "forward") for x in cache.get_positions(prefix, primer, "forward")]
         + [(int(x), "reverse") for x in cache.get_positions(prefix, primer, "reverse")]

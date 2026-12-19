@@ -1146,7 +1146,7 @@ def set_size_shortfall_advice(num_found, target_size, method=None):
     return lines
 
 
-def design_position_cache(prefixes, primers, genomes):
+def design_position_cache(prefixes, primers, genomes, circular=False):
     """A position cache that answers for every primer, or refuses.
 
     The position index holds the filtered shortlist. A primer a user brings is
@@ -1156,13 +1156,38 @@ def design_position_cache(prefixes, primers, genomes):
     the prefixes the cache scans for what the index lacks (as `evaluate-set`
     does); without them it raises `MissingPositionsError` rather than answer
     zero.
+
+    `circular` is one bool or one per prefix (`design_circular`). It decides
+    whether a scan finds a site across the origin, so a circular target and a
+    linear host each need their own; this passed none, and every scan was
+    linear.
     """
     from neoswga.core.position_cache import PositionCache
 
     prefixes, genomes = list(prefixes), list(genomes or [])
+    if not isinstance(circular, bool):
+        circular = list(circular)
     if genomes and len(genomes) == len(prefixes):
-        return PositionCache(prefixes, list(primers), genome_paths=genomes, on_missing="scan")
-    return PositionCache(prefixes, list(primers), on_missing="error")
+        return PositionCache(
+            prefixes, list(primers), genome_paths=genomes, circular=circular, on_missing="scan"
+        )
+    return PositionCache(prefixes, list(primers), circular=circular, on_missing="error")
+
+
+def design_circular(parameter):
+    """One geometry per prefix, aligned with `design_genomes`: targets then hosts.
+
+    `fg_circular` defaults to True and `bg_circular` to False, as in
+    `get_params`. None is read as the default rather than as False, which is
+    how a circular target was once scanned as linear (see `get_params`).
+    """
+    fg = getattr(parameter, "fg_circular", None)
+    bg = getattr(parameter, "bg_circular", None)
+    fg = True if fg is None else bool(fg)
+    bg = False if bg is None else bool(bg)
+    return [fg] * len(getattr(parameter, "fg_prefixes", []) or []) + [bg] * len(
+        getattr(parameter, "bg_prefixes", []) or []
+    )
 
 
 def design_genomes(parameter):
