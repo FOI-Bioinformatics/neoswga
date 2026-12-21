@@ -376,6 +376,21 @@ coverage reported is correct for the smaller panel actually delivered. The
 remediation is to re-run `neoswga filter`. A caller that passes its own
 candidate list programmatically is not subject to these checks.
 
+`design --preset` (2026-12-21) applies the preset at step 2, as `filter
+--preset` does, and steps 3 and 4 of the same run use the reaction it set:
+`pipeline._initialize()` loads params.json once per process, so the globals
+step 2 wrote are the ones the later steps read, and the run manifest records
+the preset's reaction for all three. A `design` run that does not include step
+2 (`--start-from 3` or `4`, or `--stop-at 1`) refuses a preset before any step
+runs, because the pool was or will be filtered under params.json. Separate
+invocations are different: a plain `optimize` after `filter --preset` resolves
+its reaction from params.json. On the plasmid example with `low_temp` it
+refused, because the candidate inventory held no candidate eligible under that
+reaction. The same day `filter --ssb` was given the `None` default: as
+`store_true` its absent value was False, which beat every preset that sets SSB,
+so `filter --preset low_temp` ran with SSB off.
+`tests/test_design_preset_reaches_every_step.py`.
+
 ### Quality Assurance (`--enable-qa`)
 
 Accepted by every pipeline step; each one routes through
