@@ -338,14 +338,17 @@ is present), when the delivered set carries a recorded defect, or when
 neoswga count-kmers -j params.json --min-k 15 --max-k 18
 ```
 
-**Retrain random forest model** (for sklearn updates):
+**Carry the bundled random forest across a scikit-learn tree-layout change**
+(predictions unchanged; two environments, export under the old version):
 ```bash
-python scripts/retrain_rf_model.py --output neoswga/core/models/random_forest_filter.skops
+python scripts/migrate_rf_model_sklearn.py export DIR   # old scikit-learn
+python scripts/migrate_rf_model_sklearn.py import DIR   # new scikit-learn
 ```
 
-**Convert a legacy pickle model to skops** (one-time migration helper):
+**Retrain the random forest on synthetic data** (a different model; add its
+SHA-256 to `neoswga/core/models/checksums.json` or the loader rejects it):
 ```bash
-python scripts/convert_model_to_skops.py
+python scripts/retrain_rf_model.py --output neoswga/core/models/random_forest_filter.skops
 ```
 
 **Run pipeline on test data**:

@@ -188,14 +188,17 @@ does not load under 1.9 or earlier (the first error above); a file written by
 **Solution:**
 
 1. Ensure scikit-learn is installed within the supported range: `pip install 'scikit-learn>=1.10,<2'`
-2. If the model still fails to load, retrain it:
-   ```bash
-   python scripts/retrain_rf_model.py --output neoswga/core/models/random_forest_filter.skops
-   ```
-3. If the retrain script is not available, reinstall NeoSWGA from source:
+2. If the model still fails to load, reinstall NeoSWGA so the bundled archive
+   matches the scikit-learn floor it was written for:
    ```bash
    pip install -e . --force-reinstall
    ```
+3. Do not retrain to repair a load failure. `scripts/retrain_rf_model.py`
+   trains a different model, and the loader rejects it until its SHA-256 is
+   added to `neoswga/core/models/checksums.json`. A scikit-learn tree-layout
+   change is carried across by `scripts/migrate_rf_model_sklearn.py`, which
+   keeps every prediction (`docs/validation/2026-12-17-the-model-across-sklearn-1-10.md`).
+   The model is used only by `prepare-candidates --amp-model`.
 
 ### Optional dependencies not installed
 
