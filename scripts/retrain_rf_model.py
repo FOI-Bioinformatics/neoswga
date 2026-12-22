@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """
-Retrain random forest model for sklearn 1.7 compatibility.
+Retrain the random forest model on synthetic data.
 
-This script creates a new random forest model compatible with sklearn 1.7+
-by generating synthetic training data based on primer characteristics and
-known thermodynamic principles from SWGA literature.
+This script trains a new random forest from synthetic training data based on
+primer characteristics and thermodynamic principles from the SWGA literature.
+It produces a different model from the bundled one, which was not retrained
+when scikit-learn changed: `scripts/migrate_rf_model_sklearn.py` re-exported
+it into the 1.10 tree layout with every prediction unchanged. A skops archive
+is tied to the tree layout of the scikit-learn that wrote it, so the
+installed scikit-learn has to satisfy the floor in pyproject.toml
+(Known Issue 2).
 
 The model predicts amplification scores based on:
 - Sequence composition features (GC content, base frequencies)
@@ -14,7 +19,7 @@ The model predicts amplification scores based on:
 - Thermodynamic binding energy histogram
 
 Usage:
-    python scripts/retrain_rf_model.py --output neoswga/core/models/random_forest_filter.p
+    python scripts/retrain_rf_model.py --output neoswga/core/models/random_forest_filter.skops
 """
 
 import argparse
@@ -210,7 +215,7 @@ def extract_features(seq, molarity=2.5):
     weights = weights / weights.sum()
     site_distribution = np.random.multinomial(total_sites, weights)
 
-    for feat, count in zip(DELTA_G_FEATURES, site_distribution):
+    for feat, count in zip(DELTA_G_FEATURES, site_distribution, strict=True):
         features[feat] = count
 
     return features
@@ -373,15 +378,21 @@ def train_model(df, output_path):
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
     if str(output_path).endswith(".skops"):
-        from skops.io import dump as _skops_dump
-        from skops.io import get_untrusted_types
-        from skops.io import load as _skops_load
+        import skops.io
 
-        _skops_dump(rf, output_path)
-        untrusted = get_untrusted_types(file=str(output_path))
-        if untrusted:
-            raise SystemExit(f"Refusing to ship: skops archive has untrusted types {untrusted}")
-        loaded_model = _skops_load(str(output_path))
+        from neoswga.core.rf_preprocessing import unexpected_model_types
+
+        skops.io.dump(rf, output_path)
+        # The loader's rule, not "no untrusted type at all": skops reports
+        # `sklearn.tree._tree.Tree` as untrusted for every forest, so the
+        # stricter check refused every archive it wrote.
+        untrusted = list(skops.io.get_untrusted_types(file=str(output_path)))
+        unexpected = unexpected_model_types(untrusted)
+        if unexpected:
+            raise SystemExit(
+                f"Refusing to ship: skops archive has types the loader does not trust {unexpected}"
+            )
+        loaded_model = skops.io.load(str(output_path), trusted=untrusted)
     else:
         with open(output_path, "wb") as f:
             pickle.dump(rf, f)
@@ -406,7 +417,7 @@ def train_model(df, output_path):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Retrain random forest model for sklearn 1.7 compatibility"
+        description="Retrain the random forest model on synthetic data"
     )
     parser.add_argument(
         "--output",
@@ -431,7 +442,7 @@ def main():
 
     # Backup existing model if requested
     if args.backup and output_path.exists():
-        backup_path = output_path.with_suffix(".p.bak")
+        backup_path = output_path.with_name(output_path.name + ".bak")
         print(f"Backing up existing model to {backup_path}")
         import shutil
 
@@ -443,7 +454,7 @@ def main():
     # Train and save model
     train_model(df, str(output_path))
 
-    print("\nDone! The new model is compatible with sklearn 1.7+")
+    print("\nDone. The archive is in the tree layout of the installed scikit-learn.")
 
 
 if __name__ == "__main__":

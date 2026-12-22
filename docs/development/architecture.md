@@ -309,31 +309,16 @@ python -m build
 - PATCH: Bug fixes
 
 **Version Locations**:
-- `VERSION` file
-- `neoswga/__init__.py`: `__version__ = "3.0.0"`
-- `pyproject.toml`: `version = "3.0.0"`
-- `setup.py`: `version = "3.0.0"`
+- `neoswga/__init__.py`: `__version__`
+- `pyproject.toml`: `version`
 
 ### Dependencies
 
-**Core Requirements**:
-- numpy >= 1.18.0
-- pandas >= 1.0.0
-- scipy >= 1.4.1
-- scikit-learn >= 0.21.3
-- h5py >= 2.10.0
-- networkx >= 2.5
-- biopython >= 1.78
-- joblib >= 0.14.1
-- matplotlib >= 3.3.0
-- seaborn >= 0.11.0
-- melt >= 1.0.3 (legacy compatibility)
-- openpyxl >= 3.0.0
-
-**Optional Dependencies**:
-- GPU: `cupy-cuda11x` or `cupy-cuda12x`
-- Deep Learning: `torch` or `tensorflow`
-- Development: `pytest`, `black`, `mypy`, etc.
+The authoritative list, with version bounds, is `pyproject.toml`:
+`dependencies` for the core requirements and `[project.optional-dependencies]`
+for the extras. It is not repeated here, because a copy drifts: this section
+listed the 3.0.0 floors (scikit-learn >= 0.21.3, among others) after the
+package required scikit-learn >= 1.10 (Known Issue 2).
 
 ### Installation Methods
 
