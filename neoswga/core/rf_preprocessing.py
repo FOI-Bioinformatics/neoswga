@@ -54,7 +54,6 @@ import logging
 import os
 import pickle
 import sys
-import warnings
 from bisect import bisect_right
 from functools import partial
 
@@ -868,8 +867,6 @@ def predict_new_primers(df):
         output_df: The predicted amplification scores.
 
     """
-    warnings.filterwarnings("ignore")
-
     X_test = df[regression_features].copy()
     nan_cols = X_test.columns[X_test.isna().any()].tolist()
     if nan_cols:
@@ -938,6 +935,13 @@ def predict_with_enhanced_features(
 
     Returns:
         DataFrame with predictions and features
+
+    Raises:
+        ModelEvaluationError: the model is absent or cannot be loaded, or it
+            was trained on a feature the feature engineer did not produce.
+            Until 2026-12-23 the first two returned None, which
+            `predict_new_primers_enhanced` answered with the bundled
+            synthetic-trained score, and the third set the feature to 0.0.
     """
     # Import advanced features module
     from neoswga.core.advanced_features import AdvancedFeatureEngineer
@@ -959,30 +963,40 @@ def predict_with_enhanced_features(
         model_dir = os.path.join(os.path.dirname(__file__), "models")
         model_path = os.path.join(model_dir, "enhanced_rf_model.pkl")
 
-    if not os.path.exists(model_path):
-        logger.warning(f"Enhanced model not found at {model_path}")
-        logger.warning("Falling back to standard model. Run scripts/train_enhanced_rf.py first.")
-        return None
+    from neoswga.core.exceptions import ModelEvaluationError
 
-    # Load model and feature list
-    # SECURE: Use load_model_safely with hash verification
+    quantity = "enrichment prediction (enhanced random forest)"
+    model_name = os.path.basename(model_path)
+    if not os.path.exists(model_path):
+        raise ModelEvaluationError(
+            quantity,
+            model_name,
+            f"no model at {model_path}; train one with scripts/train_enhanced_rf.py",
+        )
+
+    # SECURE: Use load_model_safely. No hash: a user-trained model has none.
     try:
-        model_data = load_model_safely(model_path, verify_hash=False)  # Enhanced models may vary
+        model_data = load_model_safely(model_path, verify_hash=False)
     except Exception as e:
-        logger.warning(f"Failed to load enhanced model: {e}")
-        return None
+        raise ModelEvaluationError(
+            quantity, model_name, f"the model could not be loaded: {e}"
+        ) from e
 
     model = model_data["model"]
     feature_names = model_data["feature_names"]
     logger.info(f"Loaded enhanced model with {len(feature_names)} features")
 
-    # Prepare features for prediction
-    # Ensure all required features are present
-    missing_features = set(feature_names) - set(features_df.columns)
+    # A feature the model was trained on and the engineer did not produce is
+    # unmeasured, not zero.
+    missing_features = sorted(set(feature_names) - set(features_df.columns))
     if missing_features:
-        logger.warning(f"Missing {len(missing_features)} features, filling with zeros")
-        for feat in missing_features:
-            features_df[feat] = 0.0
+        raise ModelEvaluationError(
+            quantity,
+            model_name,
+            f"the model was trained on {len(missing_features)} feature(s) that were "
+            f"not computed for these primers: {', '.join(missing_features[:10])}. "
+            "Train and predict with one release of neoswga",
+        )
 
     # Select features in correct order
     X = features_df[feature_names].copy()
@@ -1033,6 +1047,9 @@ def predict_new_primers_enhanced(
 
     Returns:
         DataFrame with predictions
+
+    An enhanced model that is absent or fails raises ModelEvaluationError. It
+    is not replaced by the standard model, whose score is a different quantity.
     """
     if use_enhanced:
         if primer_list is None:
@@ -1040,15 +1057,9 @@ def predict_new_primers_enhanced(
         if fg_genome_sequence is None:
             raise ValueError("fg_genome_sequence required for enhanced mode")
 
-        result = predict_with_enhanced_features(
+        return predict_with_enhanced_features(
             primer_list, fg_genome_sequence, conditions, primer_positions, model_path
         )
-
-        if result is not None:
-            return result
-
-        # Fall through to standard mode if enhanced model not available
-        logger.info("Falling back to standard prediction mode")
 
     # Standard prediction
     if df is None:

@@ -18,6 +18,7 @@ from neoswga.core.filter import check_gini_stage_kept_something
 # `occupancy_ranking_mode` put this module against its size ceiling.
 # Re-exported under the name it had here, which is what reads it.
 from neoswga.core.filter_stats import write_filter_stats as _write_filter_stats
+from neoswga.core.kmer_backend import select_backend
 from neoswga.core.kmer_counter import get_primer_list_from_kmers, run_jellyfish
 from neoswga.core.pool_diagnostics import report_pool_diagnostics
 from neoswga.core.progress import progress_context
@@ -822,7 +823,11 @@ def step1():
     # how many k values to count at once, so the default decided BOTH numbers on
     # every run and the configured value decided neither.
     jellyfish_cpus = max(1, int(getattr(parameter, "cpus", 1) or 1))
-    logger.info("Running jellyfish for foreground...")
+    # `run_jellyfish` counts with whichever counter `select_backend` resolves,
+    # KMC when installed; the log names that one (until 2026-12-23 it always
+    # said jellyfish).
+    counter = select_backend().name
+    logger.info(f"Running {counter} for foreground...")
     for i, fg_prefix in enumerate(fg_prefixes):
         genome_name = os.path.basename(fg_genomes[i])
         # Reused only if the library's tables were counted from this genome.
@@ -835,7 +840,7 @@ def step1():
             run_jellyfish(fg_genomes[i], fg_prefix, min_k, max_k, cpus=jellyfish_cpus)
 
     if bg_prefixes:
-        logger.info("Running jellyfish for background...")
+        logger.info(f"Running {counter} for background...")
         for i, bg_prefix in enumerate(bg_prefixes):
             genome_name = os.path.basename(bg_genomes[i])
             if library is not None and library.link_counted_tables(
@@ -850,7 +855,7 @@ def step1():
     excl_genomes_val = getattr(parameter, "excl_genomes", [])
     excl_prefixes_val = getattr(parameter, "excl_prefixes", [])
     if excl_genomes_val and excl_prefixes_val:
-        logger.info("Running jellyfish for exclusion genome(s)...")
+        logger.info(f"Running {counter} for exclusion genome(s)...")
         for i, excl_prefix in enumerate(excl_prefixes_val):
             if i < len(excl_genomes_val):
                 genome_name = os.path.basename(excl_genomes_val[i])
@@ -863,14 +868,14 @@ def step1():
     bl_genomes_val = getattr(parameter, "bl_genomes", [])
     bl_prefixes_val = getattr(parameter, "bl_prefixes", [])
     if bl_genomes_val and bl_prefixes_val:
-        logger.info("Running jellyfish for blacklist genome(s)...")
+        logger.info(f"Running {counter} for blacklist genome(s)...")
         for i, bl_prefix in enumerate(bl_prefixes_val):
             if i < len(bl_genomes_val):
                 genome_name = os.path.basename(bl_genomes_val[i])
                 with progress_context(f"  Blacklist {i+1}/{len(bl_prefixes_val)}: {genome_name}"):
                     run_jellyfish(bl_genomes_val[i], bl_prefix, min_k, max_k, cpus=jellyfish_cpus)
 
-    logger.info("Done running jellyfish")
+    logger.info(f"Done running {counter}")
 
     return fg_seq_lengths, bg_seq_lengths
 

@@ -494,6 +494,17 @@ DO_NOT_SYNTHESIZE recommendation; a failed component now fails the command, and
 `--run-simulation` without a target genome is refused instead of skipped
 (`tests/test_a_failed_score_is_not_substituted.py`).
 
+The Python-only enhanced path (`predict_new_primers_enhanced`, for a model
+trained on laboratory data with `scripts/train_enhanced_rf.py`) follows the
+same rule since 2026-12-23. An absent or unloadable enhanced model raised
+nothing: it returned None and the call answered with the bundled
+synthetic-trained score, and a feature the model was trained on but the
+feature engineer did not produce was set to 0.0. All three now raise
+`ModelEvaluationError`. `predict_new_primers` also no longer calls
+`warnings.filterwarnings("ignore")`, which silenced every warning for the rest
+of the process; with it removed, a prediction under scikit-learn 1.10 emits
+none (`tests/test_enhanced_prediction_does_not_substitute.py`).
+
 ### Optimization Methods
 ```bash
 neoswga optimize -j params.json --optimization-method=hybrid           # default
