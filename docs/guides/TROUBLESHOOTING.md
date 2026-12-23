@@ -198,7 +198,9 @@ does not load under 1.9 or earlier (the first error above); a file written by
    added to `neoswga/core/models/checksums.json`. A scikit-learn tree-layout
    change is carried across by `scripts/migrate_rf_model_sklearn.py`, which
    keeps every prediction (`docs/validation/2026-12-17-the-model-across-sklearn-1-10.md`).
-   The model is used only by `prepare-candidates --amp-model`.
+   The model is used by `prepare-candidates --amp-model` and by
+   `predict-efficiency`. Both fail when it cannot be loaded; neither
+   substitutes another score.
 
 ### Optional dependencies not installed
 

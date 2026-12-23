@@ -482,6 +482,18 @@ writes 5 columns instead of 61.
 **`--amp-model` restores the old behaviour**, score column and gate included.
 `min_amp_pred` without it warns rather than silently doing nothing.
 
+A model that cannot be loaded or fails its integrity check fails the step with
+`ModelEvaluationError` and leaves `design_failure.json`. Until 2026-12-23 it was
+replaced by a heuristic score (Tm, GC and 3' base rules on the same 0-20 scale)
+with a warning that advised retraining, so the `min_amp_pred` gate ran on a
+different quantity under the model's name. The heuristic is removed. The same
+rule now holds in `predict-efficiency`, whose five components (model score,
+network, coverage, dimer risk, simulation) each returned a constant on failure
+(0.5, or 0.1 for dimer risk) and still produced a SYNTHESIZE / CAUTION /
+DO_NOT_SYNTHESIZE recommendation; a failed component now fails the command, and
+`--run-simulation` without a target genome is refused instead of skipped
+(`tests/test_a_failed_score_is_not_substituted.py`).
+
 ### Optimization Methods
 ```bash
 neoswga optimize -j params.json --optimization-method=hybrid           # default

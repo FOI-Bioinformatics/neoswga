@@ -852,87 +852,14 @@ def scale_delta_Gs(df_pred, on_scale=4000):
     return df_pred
 
 
-def _heuristic_primer_score(row):
-    """
-    Calculate a heuristic-based primer amplification score when the ML model is unavailable.
-
-    This fallback scoring function uses thermodynamic and sequence-based features
-    to estimate amplification potential without requiring the trained random forest model.
-
-    The score is based on:
-    - Melting temperature (optimal 25-35C for MDA, 40-50C for EquiPhi29)
-    - GC content (optimal 40-60%)
-    - 3' end stability (G/C at 3' end is favorable)
-    - Thermodynamic binding energy histogram (low delta-G bins indicate strong binding)
-
-    Returns a score in the range [0, 20] to match the typical RF model output range.
-    """
-    score = 10.0  # baseline
-
-    # Melting temperature contribution (optimal range 25-45C)
-    tm = row.get("melting_tm", 30.0)
-    if 30 <= tm <= 42:
-        score += 2.0  # optimal range
-    elif 25 <= tm < 30 or 42 < tm <= 50:
-        score += 1.0  # acceptable range
-    else:
-        score -= 2.0  # suboptimal
-
-    # GC content contribution (optimal 40-60%)
-    gc = row.get("GC.content", 0.5)
-    if 0.4 <= gc <= 0.6:
-        score += 2.0
-    elif 0.3 <= gc < 0.4 or 0.6 < gc <= 0.7:
-        score += 1.0
-    else:
-        score -= 1.0
-
-    # 3' end stability (G or C at 3' end)
-    end_base = row.get("3.end.first.base", 0)
-    if end_base in [2, 3]:  # G or C (encoded as 2 or 3)
-        score += 1.0
-
-    # GC clamp contribution
-    gc_clamp = row.get("GC.clamp", 0)
-    if 1 <= gc_clamp <= 3:
-        score += 1.0
-    elif gc_clamp > 4:
-        score -= 0.5  # too strong clamp
-
-    # Repeat penalty (long homopolymers are bad)
-    max_repeat = max(
-        row.get("longest.A.repeat", 0),
-        row.get("longest.T.repeat", 0),
-        row.get("longest.G.repeat", 0),
-        row.get("longest.C.repeat", 0),
-    )
-    if max_repeat >= 4:
-        score -= 2.0
-    elif max_repeat >= 3:
-        score -= 1.0
-
-    # Thermodynamic binding features - favor strong binding (low delta-G)
-    # Sum the low-energy bins (strong binding sites)
-    strong_binding = 0
-    for feat in delta_g_on_features[:10]:  # First 10 bins are lowest energy (strongest binding)
-        strong_binding += row.get(feat, 0)
-
-    # Normalize by total binding and add to score
-    total_binding = sum(row.get(feat, 0) for feat in delta_g_on_features)
-    if total_binding > 0:
-        strong_ratio = strong_binding / total_binding
-        score += strong_ratio * 3.0  # Up to +3 for strong binding
-
-    # Clamp to reasonable range
-    return max(0.0, min(20.0, score))
-
-
 def predict_new_primers(df):
     """
     Runs the random forest regression on the input features to predict amplification scores.
 
-    Falls back to a heuristic-based scoring function if the ML model cannot be loaded
-    (e.g., due to sklearn version incompatibility or hash verification failure).
+    A model that cannot be loaded, or fails its integrity check, raises
+    ModelEvaluationError. Until 2026-12-23 a heuristic score was substituted;
+    that is a different quantity, and the `min_amp_pred` gate then ran on it
+    under the model's name.
 
     Args:
         df: The input features.
@@ -968,24 +895,19 @@ def predict_new_primers(df):
     try:
         # SECURE: Use load_model_safely with hash verification
         clf = load_model_safely(model_path)
-        y_pred = clf.predict(X_test)
-        logger.debug("Using trained random forest model for primer scoring")
-    except ModelIntegrityError as e:
-        # Model file has been tampered with - log and fall back
-        logger.error(f"Model integrity check failed: {e}")
-        logger.warning("Using heuristic-based scoring as fallback.")
-        # Apply heuristic scoring to each row
-        y_pred = df.apply(_heuristic_primer_score, axis=1).values
     except Exception as e:
-        # Fallback to heuristic scoring when model fails to load
-        # This can happen with sklearn version incompatibility
-        logger.warning(f"Random forest model loading failed: {e}")
-        logger.warning(
-            "Using heuristic-based scoring as fallback. "
-            "To use ML scoring, retrain model with current sklearn version."
-        )
-        # Apply heuristic scoring to each row
-        y_pred = df.apply(_heuristic_primer_score, axis=1).values
+        from neoswga.core.exceptions import ModelEvaluationError
+
+        raise ModelEvaluationError(
+            "amplification score (random forest)",
+            os.path.basename(model_path),
+            f"the model could not be loaded: {e}. Reinstall neoswga "
+            "(`pip install -e . --force-reinstall` from a checkout) to restore "
+            "the bundled model; docs/guides/TROUBLESHOOTING.md describes the "
+            "failure",
+        ) from e
+    y_pred = clf.predict(X_test)
+    logger.debug("Using trained random forest model for primer scoring")
 
     output_df = pd.DataFrame(y_pred, columns=["on.target.pred"])
     output_df = pd.concat([output_df, df], axis=1)
