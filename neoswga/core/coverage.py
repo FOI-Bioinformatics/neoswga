@@ -925,15 +925,64 @@ def union_coverage(
     if circular and width >= total_length:
         return 1.0
 
-    occupied = np.zeros(total_length, dtype=bool)
-    for low, high in site_spans(forward, backward, reach, geometry):
-        # No `record_starts` and so no anchor, deliberately and unchanged:
-        # `coverage.merged_window_intervals` records that neither this nor
-        # `_compute_effective_coverage` confines windows to record boundaries,
-        # and making that true here alone would leave two coverage paths
-        # disagreeing about a contig edge instead of one.
-        mark_span(occupied, low, high, total_length, circular)
-    return float(occupied.sum()) / total_length
+    # No `record_starts` and so no anchor, deliberately and unchanged:
+    # `coverage.merged_window_intervals` records that neither this nor
+    # `_compute_effective_coverage` confines windows to record boundaries, and
+    # making that true here alone would leave two coverage paths disagreeing
+    # about a contig edge instead of one.
+    covered = _covered_bases(site_spans(forward, backward, reach, geometry), total_length, circular)
+    return float(covered) / total_length
+
+
+def _covered_bases(spans, length: int, circular: bool) -> int:
+    """Bases in the union of ``spans``, clipped or wrapped as `mark_span` does.
+
+    Counted from merged intervals rather than by marking a boolean array the
+    length of the sequence: against a 144 Mb host that array was a 144 MB
+    allocation and a 28 ms sum per call, and a default `optimize` made about
+    two hundred (2026-12-23). Each span is cut into the same slices
+    `mark_span` assigns, via `slice.indices`, so the count is the bitmap's
+    count exactly; `tests/test_union_coverage_is_counted_without_a_bitmap.py`
+    checks that against the old implementation.
+    """
+    lows: list[int] = []
+    highs: list[int] = []
+
+    def piece(start: int, stop: int) -> None:
+        start, stop, _ = slice(start, stop).indices(length)
+        if stop > start:
+            lows.append(start)
+            highs.append(stop)
+
+    for start, end in spans:
+        if circular:
+            if start < 0 and end > length:
+                return length
+            if start < 0:
+                piece(0, end)
+                piece(length + start, length)
+            elif end > length:
+                piece(start, length)
+                piece(0, end - length)
+            else:
+                piece(start, end)
+        else:
+            clipped_start, clipped_end = max(0, start), min(length, end)
+            if clipped_end > clipped_start:
+                piece(clipped_start, clipped_end)
+
+    if not lows:
+        return 0
+    lo = np.asarray(lows, dtype=np.int64)
+    hi = np.asarray(highs, dtype=np.int64)
+    order = np.argsort(lo, kind="stable")
+    lo, hi = lo[order], hi[order]
+    # With starts sorted, each interval adds what lies beyond the furthest end
+    # seen before it.
+    reached = np.empty_like(hi)
+    reached[0] = lo[0]
+    np.maximum.accumulate(hi[:-1], out=reached[1:])
+    return int(np.maximum(hi - np.maximum(lo, reached), 0).sum())
 
 
 def coverage_curve(

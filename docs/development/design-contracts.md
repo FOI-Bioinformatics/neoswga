@@ -551,7 +551,9 @@ beam finding 11 at 0.7599 against a greedy baseline of 0.7529 on the last row
 above. That baseline matches nothing else in this repository: two records
 written before the beam work, Known Issue 17 and
 `occupancy_and_discrimination_2026-09-19.md`, both put that panel at **0.7334**,
-which is what re-running it returns. The panel the beam was asked to beat was
+which is what re-running it returned until 2026-12-23 (it now returns 0.7381:
+the swap refinement finishes its evaluation budget instead of stopping on its
+10 s clock, `2026-12-23-stage2-and-coverage-without-copies.md`). The panel the beam was asked to beat was
 therefore not the panel this design delivers, and beating a weaker twelve with
 an eleven is an easier problem. The earlier run was measured inline with no
 script kept, so what it actually did is not recoverable.
