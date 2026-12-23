@@ -139,6 +139,22 @@ def test_stage2_connectivity_is_seeded_at_every_call_site():
             "Stage 2 is nondeterministic again"
         )
 
+    # Since 2026-12-23 the removal ranking reads connectivity through
+    # `InducedSubgraphSpectra`, which takes the seed at construction.
+    spectra = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "InducedSubgraphSpectra"
+    ]
+    assert spectra, "Stage 2 no longer builds InducedSubgraphSpectra; the test is out of date"
+    for call in spectra:
+        assert "seed" in {kw.arg for kw in call.keywords}, (
+            "InducedSubgraphSpectra in HybridOptimizer has no seed=; "
+            "Stage 2 is nondeterministic again"
+        )
+
 
 def test_the_same_input_delivers_the_same_panel(cache, genome):
     """One input, one delivered panel, independent of numpy's global state.

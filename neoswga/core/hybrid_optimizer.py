@@ -40,6 +40,7 @@ from neoswga.core.selection_weights import (
     tm_fitness,
     warn_about_inert_selection_weights,
 )
+from neoswga.core.stage2_connectivity import InducedSubgraphSpectra
 
 logger = logging.getLogger(__name__)
 
@@ -857,6 +858,9 @@ class HybridOptimizer(ThermoScreenMixin):
         # Track current node set for efficient subgraph views
         current_primers = primers.copy()
         current_node_set = set(full_network.graph.nodes())
+        # One adjacency matrix for every candidate subgraph; networkx's own
+        # values, without a graph copy per call (`stage2_connectivity`).
+        spectra = InducedSubgraphSpectra(full_network.graph, seed=_CONNECTIVITY_SEED)
 
         # Coverage bookkeeping for the removal criterion.
         #
@@ -910,21 +914,7 @@ class HybridOptimizer(ThermoScreenMixin):
                 if not remaining_nodes:
                     continue
 
-                subgraph = full_network.graph.subgraph(remaining_nodes)
-
-                # Compute connectivity on subgraph view
-                if len(subgraph) < 2:
-                    connectivity = 0.0
-                else:
-                    try:
-                        connectivity = nx.algebraic_connectivity(
-                            subgraph, method="tracemin_lu", seed=_CONNECTIVITY_SEED
-                        )
-                    except (nx.NetworkXError, ValueError, np.linalg.LinAlgError):
-                        connectivity = 0.0
-
-                components = list(nx.connected_components(subgraph))
-                largest = max(len(c) for c in components) if components else 0
+                connectivity, largest = spectra.measure(remaining_nodes)
                 network_score = _removal_network_score(connectivity, largest)
 
                 # Bins only this primer covers: what removing it costs.

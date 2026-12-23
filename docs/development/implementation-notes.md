@@ -533,6 +533,19 @@ tied methods returned three different winners. The runner-up table is written to
 `--ensemble-combine union` additionally re-optimizes over the pooled primers
 from all methods (can beat any single method; guarded to never worsen).
 
+**Cost of a default `hybrid` run, and what bounds its refinement.** Since
+2026-12-23 Stage 2 reads each removal's connectivity and largest component
+from one adjacency matrix (`stage2_connectivity.InducedSubgraphSpectra`), and
+`union_coverage` counts merged intervals instead of marking a sequence-length
+array. Both return the same values as before, checked exactly. On wMel against
+*Drosophila* at n=12 the step went from 24 s to 12 s. The swap refinement is
+bounded by 10,000 evaluations and by a 10 s clock (`swap_max_seconds`, no CLI
+flag); it used to stop on the clock after about 670 evaluations and now
+finishes the count in about 3.5 s, which on that pair finds one swap the clock
+had cut off (coverage at 3 kb 0.7334 to 0.7381). Where 10,000 evaluations still
+take longer than 10 s, the delivered panel depends on machine speed
+(`docs/validation/2026-12-23-stage2-and-coverage-without-copies.md`).
+
 **Coverage reach (important):** optimizers SELECT for coverage at the realistic
 per-primer reach (`coverage.polymerase_extension_reach('realistic')`, ~3 kb for
 phi29) — the same reach the result is scored on — while amplification-network
