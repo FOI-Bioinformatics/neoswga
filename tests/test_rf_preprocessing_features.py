@@ -147,62 +147,6 @@ def test_empty_primer_list_gives_an_empty_frame():
 
 
 # ----------------------------------------------------------------------
-# The heuristic fallback, used when the model is unavailable
-# ----------------------------------------------------------------------
-
-
-def _row(tm=30.0, gc=0.5, three_prime="G"):
-    """A minimal row shaped like what the heuristic reads."""
-    row = {
-        "melting_tm": tm,
-        "GC.content": gc,
-        "sequence.length": 10,
-        "3.end.first.base": {"A": 1, "C": 2, "G": 3, "T": 4}[three_prime],
-    }
-    for name in getattr(rf, "delta_g_on_features", []):
-        row[name] = 0.0
-    return pd.Series(row)
-
-
-def test_heuristic_score_is_in_the_models_range():
-    """It substitutes for the RF model, so it must be comparable to it.
-
-    `min_amp_pred` thresholds against this number, so a different scale would
-    silently change how many primers survive.
-    """
-    score = rf._heuristic_primer_score(_row())
-    assert 0.0 <= score <= 20.0
-
-
-def test_heuristic_prefers_a_tm_near_the_reaction_temperature():
-    """SWGA is isothermal around 30 C; a PCR-range Tm is not useful here."""
-    good = rf._heuristic_primer_score(_row(tm=32.0))
-    too_hot = rf._heuristic_primer_score(_row(tm=75.0))
-    too_cold = rf._heuristic_primer_score(_row(tm=2.0))
-
-    assert good > too_hot
-    assert good > too_cold
-
-
-def test_heuristic_prefers_balanced_gc():
-    balanced = rf._heuristic_primer_score(_row(gc=0.5))
-    extreme = rf._heuristic_primer_score(_row(gc=0.95))
-    assert balanced > extreme
-
-
-def test_heuristic_is_deterministic():
-    """A scorer that varies between calls cannot be thresholded."""
-    assert rf._heuristic_primer_score(_row()) == rf._heuristic_primer_score(_row())
-
-
-def test_heuristic_never_returns_non_finite():
-    for tm in (0.0, 30.0, 100.0):
-        for gc in (0.0, 0.5, 1.0):
-            score = rf._heuristic_primer_score(_row(tm=tm, gc=gc))
-            assert math.isfinite(score)
-
-
-# ----------------------------------------------------------------------
 # Delta-G scaling
 # ----------------------------------------------------------------------
 

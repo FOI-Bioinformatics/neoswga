@@ -33,7 +33,23 @@ from enum import Enum
 
 import numpy as np
 
+from neoswga.core.exceptions import DesignError, InvalidDesignRequest, ModelEvaluationError
+
 logger = logging.getLogger(__name__)
+
+
+def _component_failed(quantity: str, primers: list[str], error: Exception) -> DesignError:
+    """The error a failed component raises, in place of a stand-in score.
+
+    Every component fed the confidence score and the SYNTHESIZE / CAUTION /
+    DO_NOT_SYNTHESIZE recommendation, and each used to return a constant when
+    it failed (0.5, or 0.1 for dimer risk), so a recommendation could rest on
+    numbers nothing computed. A DesignError raised further down already names
+    its quantity and passes through unchanged.
+    """
+    if isinstance(error, DesignError):
+        return error
+    return ModelEvaluationError(quantity, f"{len(primers)} primers", str(error))
 
 
 class Recommendation(Enum):
@@ -211,6 +227,12 @@ class EfficiencyPredictor:
         """
         if not primers:
             return self._empty_prediction("No primers provided")
+        if run_simulation and genome_sequence is None:
+            raise InvalidDesignRequest(
+                "run_simulation",
+                "a simulation was requested but no target genome sequence was "
+                "given; set fg_genomes in params.json",
+            )
 
         if verbose:
             logger.info("=" * 60)
@@ -266,20 +288,16 @@ class EfficiencyPredictor:
         simulation_coverage = None
 
         if run_simulation:
-            if genome_sequence is None:
-                if verbose:
-                    logger.warning("Simulation requested but no genome sequence provided")
-            else:
-                if verbose:
-                    logger.info("\n5. Simulation validation...")
+            if verbose:
+                logger.info("\n5. Simulation validation...")
 
-                simulation_score, simulation_coverage = self._run_simulation(
-                    primers, genome_sequence, simulation_replicates, verbose
-                )
+            simulation_score, simulation_coverage = self._run_simulation(
+                primers, genome_sequence, simulation_replicates, verbose
+            )
 
-                if simulation_score < 0.5:
-                    limiting_factors.append("Poor simulated amplification")
-                    suggestions.append("Primers may not cooperate well in practice")
+            if simulation_score < 0.5:
+                limiting_factors.append("Poor simulated amplification")
+                suggestions.append("Primers may not cooperate well in practice")
 
         # Calculate composite confidence score
         if simulation_score is not None:
@@ -379,8 +397,8 @@ class EfficiencyPredictor:
             # Score with the trained RF model. The model is a
             # RandomForestREGRESSOR whose output is on a ~0-20 scale, so we use
             # predict() (via predict_new_primers, which verifies the model hash,
-            # loads it through skops, and falls back to a heuristic if the model
-            # is unavailable).
+            # loads it through skops, and raises ModelEvaluationError if the model
+            # cannot be loaded).
             #
             # We build only the 26 base sequence features and zero the 27
             # delta-G histogram features: the delta-G histogram contributes <2%
@@ -400,7 +418,7 @@ class EfficiencyPredictor:
             scored = predict_new_primers(df)
             preds = scored["on.target.pred"].to_numpy(dtype=float)
             if len(preds) == 0:
-                return 0.5, 30.0
+                raise ValueError("the model returned no prediction")
 
             # Normalize the ~0-20 regressor output to 0-1 (matches the report's
             # amp_pred normalization), then estimate enrichment empirically.
@@ -415,9 +433,7 @@ class EfficiencyPredictor:
             return ml_score, enrichment
 
         except Exception as e:
-            if verbose:
-                logger.warning(f"ML scoring failed: {e}")
-            return 0.5, 30.0  # Default
+            raise _component_failed("amplification score", primers, e) from e
 
     def _calculate_network_score(self, primers: list[str], verbose: bool) -> tuple[float, dict]:
         """
@@ -459,9 +475,7 @@ class EfficiencyPredictor:
             return network_score, stats
 
         except Exception as e:
-            if verbose:
-                logger.warning(f"Network analysis failed: {e}")
-            return 0.5, {}
+            raise _component_failed("network score", primers, e) from e
 
     def _calculate_coverage(self, primers: list[str], verbose: bool) -> tuple[float, dict]:
         """
@@ -498,9 +512,7 @@ class EfficiencyPredictor:
             return coverage, stats
 
         except Exception as e:
-            if verbose:
-                logger.warning(f"Coverage analysis failed: {e}")
-            return 0.5, {}
+            raise _component_failed("coverage", primers, e) from e
 
     # Maximum primers to analyze for O(n^2) operations
     MAX_DIMER_ANALYSIS_PRIMERS = 50
@@ -566,9 +578,7 @@ class EfficiencyPredictor:
             return risk, issues
 
         except Exception as e:
-            if verbose:
-                logger.warning(f"Dimer analysis failed: {e}")
-            return 0.1, []  # Default low risk
+            raise _component_failed("dimer risk", primers, e) from e
 
     def _run_simulation(
         self,
@@ -607,9 +617,7 @@ class EfficiencyPredictor:
             return sim_score, coverage
 
         except Exception as e:
-            if verbose:
-                logger.warning(f"Simulation failed: {e}")
-            return None, None
+            raise _component_failed("simulation score", primers, e) from e
 
 
 def predict_efficiency(
