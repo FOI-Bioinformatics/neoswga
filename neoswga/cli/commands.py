@@ -709,6 +709,29 @@ def _design_step_ends(args):
     clear_failure_artifact(directory, stage=args.current_step)
 
 
+def _refuse_preset_without_filter(args, start_step, stop_step):
+    """Refuse `--preset` on a `design` run that does not include step 2.
+
+    Step 2 applies the preset, and steps 3 and 4 of the same run read the
+    reaction it set. Without step 2 the preset would reach nothing, or, from
+    step 3 on, would score and screen a pool that `filter` built under the
+    reaction in params.json.
+    """
+    preset = getattr(args, "preset", None)
+    if not preset or start_step <= 2 <= stop_step:
+        return
+    logger.error(
+        "`design --preset %s` needs step 2 in the run: the preset configures "
+        "filtering, and this run covers steps %d to %d. Run from step 2 or "
+        "earlier, or put the preset's values in params.json "
+        "(`neoswga show-presets` lists them).",
+        preset,
+        start_step,
+        stop_step,
+    )
+    sys.exit(1)
+
+
 def run_design(args):
     """Run complete primer design pipeline (all 4 steps)"""
     check_kmer_counter_available(getattr(args, "json_file", None))
@@ -749,6 +772,8 @@ def run_design(args):
     if start_step > stop_step:
         logger.error("--start-from must be <= --stop-at")
         sys.exit(1)
+
+    _refuse_preset_without_filter(args, start_step, stop_step)
 
     logger.info(f"Running steps {start_step} through {stop_step}")
 
@@ -853,6 +878,19 @@ def _add_design_parser(subparsers):
         type=int,
         choices=[1, 2, 3, 4],
         help="Stop at step: 1=count-kmers, 2=filter, 3=score, 4=optimize",
+    )
+
+    # The reaction, as on `filter`. Step 2 applies it, and steps 3 and 4 read
+    # the reaction globals it set: `_initialize` loads params.json once per
+    # process. A run that skips step 2 is refused in `run_design`.
+    from neoswga.cli._common import PRESET_NAMES
+
+    design_parser.add_argument(
+        "--preset",
+        choices=PRESET_NAMES,
+        help="Reaction conditions preset, as on filter. Applied at step 2 and "
+        "used by steps 3 and 4 of the same run; refused when the run does not "
+        "include step 2.",
     )
 
     # Size, method and seed, as on `optimize`. `run_step4` reads all three off

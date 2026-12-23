@@ -65,6 +65,9 @@ half-application predates this branch and is not addressed here.
 - `design --preset`: a preset reaches step 2 only (steps 3 and 4 warn on drift
   from it), so on a one-shot command it would read as configuring the whole
   design. The route is the preset's values in params.json.
+  Update 2026-12-21: measured in one process, the preset does reach steps 3
+  and 4, because `_initialize` loads params.json once per process. `design`
+  now accepts `--preset` and refuses it on a run that skips step 2.
 - Circular wrap-around in `_common.design_position_cache`: `PositionCache` has
   one circular flag for all genomes, and `fg_circular` and `bg_circular` can
   differ. Needs a per-genome flag.

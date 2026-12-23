@@ -1475,6 +1475,9 @@ def add_parsers(subparsers):
     step2_add_group.add_argument(
         "--ssb",
         action="store_true",
+        # None, not False: `run_step2` lets a non-None flag beat the preset, so
+        # an absent `--ssb` turned SSB off for every preset that sets it.
+        default=None,
         help="Use single-strand binding protein (lowers effective annealing temp)",
     )
     step2_add_group.add_argument(
