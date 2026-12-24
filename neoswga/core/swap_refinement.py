@@ -1,5 +1,7 @@
 """Deterministic, bounded one-for-one refinement of a primer panel."""
 
+import functools
+import inspect
 import logging
 import math
 import time
@@ -329,6 +331,38 @@ def _require_host_coverage(objective, panel) -> None:
         )
 
 
+def _reports_clock_stop(search):
+    """Warn when the clock, not the evaluation count, ended ``search``.
+
+    The panel is then whatever this machine reached in ``max_seconds``, so a
+    faster, slower or busier machine can deliver a different one from the same
+    input. 14 of 45 recorded diversity-baseline runs stopped this way. A
+    decorator rather than a call at each return, so the search keeps its
+    signature and its length budget.
+    """
+    signature = inspect.signature(search)
+
+    @functools.wraps(search)
+    def reporting(*args, **kwargs):
+        attempt = search(*args, **kwargs)
+        if attempt.stop_reason == "time_limit":
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            logger.warning(
+                "Swap refinement stopped on its time limit (swap_max_seconds=%g) after "
+                "%s of %s evaluations. The panel can differ on a faster or slower "
+                "machine; raise swap_max_seconds in params.json to let the evaluation "
+                "count decide.",
+                bound.arguments["max_seconds"],
+                f"{attempt.evaluations:,}",
+                f"{bound.arguments['max_evaluations']:,}",
+            )
+        return attempt
+
+    return reporting
+
+
+@_reports_clock_stop
 def refine_by_swaps(
     selected,
     candidates,
@@ -444,7 +478,7 @@ def refine_by_swaps(
         return (shortfall, coverage, -metrics.total_bg_sites)
 
     if bounded:
-        attempt = _refine_with_bounded_scan(
+        return _refine_with_bounded_scan(
             current,
             pool,
             fixed,
@@ -460,7 +494,6 @@ def refine_by_swaps(
             covered,
             background,
         )
-        return _report_clock_stop(attempt, max_evaluations, max_seconds)
     while True:
         best = None
         best_score = None
@@ -519,7 +552,7 @@ def refine_by_swaps(
             swaps += 1
         if exhausted or best is None:
             break
-    attempt = SwapResult(
+    return SwapResult(
         tuple(current),
         evaluations,
         swaps,
@@ -530,27 +563,6 @@ def refine_by_swaps(
         objective_evaluations=objective_evaluations,
         scan_width=None,
     )
-    return _report_clock_stop(attempt, max_evaluations, max_seconds)
-
-
-def _report_clock_stop(attempt, max_evaluations, max_seconds):
-    """Warn when the clock, not the evaluation count, ended the search.
-
-    The panel is then whatever this machine reached in ``max_seconds``, so a
-    faster, slower or busier machine can deliver a different one from the same
-    input. 14 of 45 recorded diversity-baseline runs stopped this way.
-    """
-    if attempt.stop_reason == "time_limit":
-        logger.warning(
-            "Swap refinement stopped on its time limit (swap_max_seconds=%g) after "
-            "%s of %s evaluations. The panel can differ on a faster or slower "
-            "machine; raise swap_max_seconds in params.json to let the evaluation "
-            "count decide.",
-            max_seconds,
-            f"{attempt.evaluations:,}",
-            f"{max_evaluations:,}",
-        )
-    return attempt
 
 
 def refine_hybrid_stage2(optimizer, primers, candidates, fixed_primers):
