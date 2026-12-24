@@ -483,12 +483,13 @@ def _run_panel_stages(request, initial_result=None):
 
 
 def _fetch_site_counts(optimizer, pool):
-    """Fetch the background counts a widened frontier can need (Known Issue 3).
+    """Fetch the background counts a search over ``pool`` can need (Known Issue 3).
 
-    The site loads of every panel drawn from ``pool`` then read only these
-    counts instead of loading each table whole; see
-    ``mismatch_counts.prefetch_pool_counts``. Skipped with no background
-    genome, where `_effective_site_load` reads no table.
+    Called for the opening pool and for every widened frontier, so the site
+    loads of every panel drawn from them read only these counts instead of
+    loading each table whole; see ``mismatch_counts.prefetch_pool_counts``.
+    Skipped with no background genome, where `_effective_site_load` reads no
+    table.
     """
     bg_prefixes = list(getattr(optimizer, "bg_prefixes", None) or [])
     if not bg_prefixes:
@@ -510,6 +511,7 @@ def run_panel_search(request, initial_result=None):
     request = replace(request, budget=budget)
     source = request.candidate_source
     if source is None:
+        _fetch_site_counts(request.optimizer, [*request.candidates, *request.fixed_primers])
         return _run_panel_stages(request, initial_result)
     optimizer = request.optimizer
     # The ledger reaches the optimizer, so a proposal method that scores whole
@@ -529,7 +531,7 @@ def run_panel_search(request, initial_result=None):
         pool = [p for p in pool if p not in request.excluded_primers]
         if cache is not None:
             source.ensure_positions(pool)
-        _fetch_site_counts(optimizer, pool)
+        _fetch_site_counts(optimizer, [*pool, *request.fixed_primers])
         if request.prepare_candidates:
             pool = list(request.prepare_candidates(pool))
         config = optimizer.config

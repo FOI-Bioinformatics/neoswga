@@ -30,9 +30,10 @@ that is filled in batches and refuses to invent zeros:
   `mismatch_sites.neighbour_sites`, `position_dependent_site_load`) now go
   through `site_counts`. `load_kmer_counts` itself is unchanged and still
   returns the whole table, which the chr21 validation tests rely on.
-- `optimize` fetches for its pool in two places: once in `run_optimization`,
-  after the pool is screened, and again in `run_panel_search`'s `prepare`,
-  which every widened frontier passes through. A first version fetched only
+- `optimize` fetches in `optimization_service.run_panel_search`, which
+  every method and every ensemble member goes through. It fetches the opening
+  pool and its fixed primers there, and again in `prepare`, which every
+  widened frontier passes through. A first version fetched only
   the opening pool. On the plasmid example the frontier then widened four
   times (37 to 592 candidates) and the run still loaded whole tables 1,110
   times; `tests/test_background_counts_are_fetched_for_the_pool.py` pins the
@@ -62,6 +63,14 @@ the coverage line reads 0.7381 symmetric, 0.5947 directional. One further
 pair kept its outputs: `step4_improved_df.csv` is byte-identical, and of the
 302 fields of `step4_improved_df_summary.json` the only four that differ are
 stage timings.
+
+The table above was measured with the opening-pool fetch in
+`run_optimization`. It was then moved into `run_panel_search`, so that
+`unified_optimizer.py` kept the headroom its size ratchet requires. Three
+further runs afterwards took 7.24, 8.87 and 9.80 s, at 0.43 GB each, with the
+CSV byte-identical to `main`'s. The spread is load from other processes: the
+load average was 7.5 to 16, and refinement, which this change does not touch,
+varied from 3.4 to 4.4 s across the same runs.
 
 ## One fetch against one whole load
 

@@ -1045,12 +1045,6 @@ def run_optimization(
         from .optimization_service import screen_supplied_candidates as _screen
 
         candidates = _screen(candidates, config, kwargs.get("fixed_primers"))
-    if bg_prefixes:  # Site loads then read only the pool's counts (Known Issue 3).
-        from .mismatch_counts import prefetch_pool_counts
-        from .occupancy import resolve_max_mismatches
-
-        pool = [*candidates, *(kwargs.get("fixed_primers") or [])]
-        prefetch_pool_counts(fg_prefixes + bg_prefixes, pool, resolve_max_mismatches(config))
 
     # Popped rather than read off `config`: these arrive as kwargs, and the
     # `OptimizerConfig` built here has no field for them -- `minimize_primers`
