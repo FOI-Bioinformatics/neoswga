@@ -123,9 +123,12 @@ result = predict_new_primers_enhanced(
 )
 ```
 
-This falls back to the standard (synthetic-trained) model if the enhanced
-model can't be loaded, and to `predict_new_primers(df)` if `df` is supplied
-and `use_enhanced=False`. Wiring `--use-enhanced-features` /
+An enhanced model that is absent or cannot be loaded raises
+`ModelEvaluationError`, as does a model trained on a feature this neoswga
+version does not compute; train and predict with the same version. Until
+2026-12-23 the first case fell back to the standard (synthetic-trained) model,
+whose score is a different quantity. With `use_enhanced=False` and `df`
+supplied, the call runs `predict_new_primers(df)`, the standard model. Wiring `--use-enhanced-features` /
 `--enhanced-model-path` through to this function in the `score` step is
 outstanding work, not yet done.
 
