@@ -558,8 +558,9 @@ take longer than 10 s, the delivered panel depends on machine speed
 (`docs/validation/2026-12-23-stage2-and-coverage-without-copies.md`). Since
 2026-12-24 such a stop is a warning naming `swap_max_seconds`. 14 of 45 recorded
 diversity-baseline runs stopped this way, the two-host D3 runs after 251-532
-evaluations. Whether the count alone should decide is open
-(`docs/validation/2026-12-24-a-clock-stopped-refinement-says-so.md`).
+evaluations. Re-measured on today's code, D3 reaches all 10,000 in 3.8 s with
+the clock at 10 s or lifted, and the two outputs are identical, so both bounds
+are left as they are (`docs/validation/2026-12-24-a-clock-stopped-refinement-says-so.md`).
 Since 2026-12-24 the occupancy site loads no longer load each background
 table whole on first use. `optimize` fetches the counts its pool needs in one
 batched `counts_for` per (prefix, k), on the opening pool and on every widened
