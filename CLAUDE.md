@@ -380,13 +380,13 @@ Full text: [docs/development/KNOWN_ISSUES.md](docs/development/KNOWN_ISSUES.md).
    it, the bundled model is in the 1.10 layout, and 1.10 is the floor -- and
    skops' default trust list changes between releases;
    `rf_preprocessing._TRUSTED_MODEL_TYPES` names what a model may reconstruct.
-3. **Memory**: a background table is held as a dict on the OCCUPANCY path,
-   not by `filter`'s frequency gate, which has batched via `counts_for`
-   since 2026-09-25. A design reads 0.22% of what it holds (515 MB for
-   4.9M entries; ~1.2 GB projected at host scale). The `lru_cache` turns
-   43,392 calls into 4 table reads, so the fix is an accumulating batched
-   cache, not a caller move
-   (`2026-11-02-what-a-design-reads-of-a-background-table.md`).
+3. **Memory**: `optimize` fetches only its pool's background counts
+   (`mismatch_counts.prefetch_pool_counts`, on the opening pool and on every
+   widened frontier) since 2026-12-24. A form outside them loads the whole
+   table and is never answered 0. wMel/*Drosophila*: 12 s to 8 s,
+   1.2-1.4 GB to 0.43 GB, identical output. `plan-pool`, `evaluate-set` and
+   the condition sweep still load whole tables
+   (`2026-12-24-background-counts-fetched-for-the-pool.md`).
 4. **PositionCache strand** is `'forward'`, `'reverse'` or `'both'`, not `+`/`-`.
 5. **pyahocorasick past 2 Gb** finds nothing, silently. The chunked scan works
    around it; a canary test fails when the installed version changes.

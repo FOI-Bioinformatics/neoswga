@@ -46,8 +46,22 @@ position and are left there.
    untrusted depends on the installed version: a test driving the loader would
    exercise it on 0.15 and skip straight past it on 0.14.
 
-3. **Memory usage**: a background table is held as a dict on the occupancy
-   path. Use a Bloom filter for large backgrounds.
+3. **Memory usage**: on the occupancy path, `optimize` no longer holds a
+   background table as a dict (since 2026-12-24). Other callers still do. Use
+   a Bloom filter for large backgrounds.
+
+   **2026-12-24: `optimize` fetches the counts its pool needs.**
+   `mismatch_counts.prefetch_pool_counts` asks each table once per (prefix, k),
+   in one batched `counts_for`, for every canonical form the pool can need, and
+   repeats this for each widened frontier. `site_counts` serves those forms, and
+   loads the whole table only for a form outside them, so an unfetched form is
+   never answered 0. On wMel against *Drosophila* the default run went from
+   11.7-13.0 s to 7.9-8.0 s and from 1.15-1.38 GB peak RSS to 0.43 GB, with a
+   byte-identical `step4_improved_df.csv`. `plan-pool`, `evaluate-set`, the
+   condition sweep and the filter's occupancy ranking do not fetch and still
+   load whole tables. A run that widens its frontier more than once on
+   jellyfish text tables pays one table scan per widening.
+   `docs/validation/2026-12-24-background-counts-fetched-for-the-pool.md`.
 
    **The path this entry used to name was fixed on 2026-09-25.** It read "the
    filter command loads all background k-mers into memory"; `filter`'s

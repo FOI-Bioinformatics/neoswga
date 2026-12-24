@@ -63,7 +63,7 @@ from dataclasses import dataclass
 from neoswga.core.mismatch_counts import (
     _variants_at_distance,
     canonical_kmer,
-    load_kmer_counts,
+    site_counts,
 )
 
 __all__ = ["NeighbourReading", "NeighbourSite", "neighbour_sites"]
@@ -184,13 +184,13 @@ def neighbour_sites(
         geometry depend on the genome in a way a caller cannot see.
 
     Raises:
-        FileNotFoundError, OSError: propagated from ``load_kmer_counts`` when a
+        FileNotFoundError, OSError: propagated from ``site_counts`` when a
             table is missing. A neighbour whose count cannot be looked up makes
             the whole load unavailable, and an absent table read as zero sites
             is the strongest claim this model could make from a missing input.
     """
     if tables is None:
-        tables = [load_kmer_counts(prefix, len(primer)) for prefix in prefixes]
+        tables = [site_counts(prefix, len(primer)) for prefix in prefixes]
 
     primer_canonical = canonical_kmer(primer)
     groups: list[NeighbourSite] = [

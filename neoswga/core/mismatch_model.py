@@ -388,7 +388,7 @@ def position_dependent_site_load(
             exact counting deliberately rather than receiving a quietly
             different number.
     """
-    from neoswga.core.mismatch_counts import load_kmer_counts
+    from neoswga.core.mismatch_counts import site_counts
     from neoswga.core.occupancy import default_mismatch_penalty
     from neoswga.core.thermodynamics import calculate_enthalpy_entropy
 
@@ -401,7 +401,7 @@ def position_dependent_site_load(
     for primer in primers:
         k = len(primer)
         if k not in tables_by_k:
-            tables_by_k[k] = [load_kmer_counts(prefix, k) for prefix in prefixes]
+            tables_by_k[k] = [site_counts(prefix, k) for prefix in prefixes]
         dh, _ds = calculate_enthalpy_entropy(primer)
         tm = conditions.calculate_effective_tm(primer)
         for group in neighbour_sites(primer, prefixes, max_mismatches, tables=tables_by_k[k]):
