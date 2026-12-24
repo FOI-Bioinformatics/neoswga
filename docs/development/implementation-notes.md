@@ -556,6 +556,13 @@ finishes the count in about 3.5 s, which on that pair finds one swap the clock
 had cut off (coverage at 3 kb 0.7334 to 0.7381). Where 10,000 evaluations still
 take longer than 10 s, the delivered panel depends on machine speed
 (`docs/validation/2026-12-23-stage2-and-coverage-without-copies.md`).
+Since 2026-12-24 the occupancy site loads no longer load each background
+table whole on first use. `optimize` fetches the counts its pool needs in one
+batched `counts_for` per (prefix, k), on the opening pool and on every widened
+frontier (`mismatch_counts.prefetch_pool_counts`). On the same pair that took
+Stage-1 selection from about 6.6 s to 2.0 s and the step to about 8 s, with
+peak RSS 0.43 GB instead of 1.2-1.4 GB and a byte-identical result
+(`docs/validation/2026-12-24-background-counts-fetched-for-the-pool.md`).
 
 **Coverage reach (important):** optimizers SELECT for coverage at the realistic
 per-primer reach (`coverage.polymerase_extension_reach('realistic')`, ~3 kb for

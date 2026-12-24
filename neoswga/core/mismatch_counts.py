@@ -35,16 +35,22 @@ occupancies by ``occupancy.weighted_site_load``. It fires on 1.4% of random
 10-mers, and only above the default ``max_mismatches`` of 1, where class 1 is
 the only mismatch class and nothing is above it to collide with.
 
-Memory: ``load_kmer_counts`` holds one dict per (prefix, k). That is the same
-order as the exact path already uses and is fine to bacterial scale; a
-host-sized background belongs on the Bloom plus sampled-index route instead,
-which answers the same question without the dict.
+Memory: ``load_kmer_counts`` holds one dict per (prefix, k), the whole table:
+8.3 million entries for a *Drosophila* 12-mer table, of which a design reads
+about 0.2%. Since 2026-12-24 a caller that knows its candidate pool calls
+``prefetch_pool_counts`` once, which fetches only the forms that pool can need
+in one batched ``kmer_tables.counts_for`` per (prefix, k); ``site_counts``
+serves those, and loads the whole table only for a form outside them (Known
+Issue 3).
 """
 
+import logging
 from collections.abc import Iterable
 from functools import lru_cache
 
 from neoswga.core.thermodynamics import reverse_complement
+
+logger = logging.getLogger(__name__)
 
 _BASES = ("A", "C", "G", "T")
 
@@ -119,9 +125,105 @@ def load_kmer_counts(prefix: str, k: int) -> dict[str, int]:
     return dict(kmer_tables.iter_table(prefix, k))
 
 
+# (prefix, k) -> {canonical form: count} for the forms `prefetch_pool_counts`
+# asked the table about. Every key is a measurement: `counts_for` answers 0 for
+# a form the table does not hold. A form NOT in the dict was never asked about,
+# and `_PoolCounts.get` loads the whole table for it rather than answer 0.
+_POOL_COUNTS: dict[tuple[str, int], dict[str, int]] = {}
+
+
+def _forms_needed(primer: str, max_mismatches: int) -> set[str]:
+    """The canonical forms `mismatch_class_counts` looks up for ``primer``."""
+    forms = {canonical_kmer(primer)}
+    for distance in range(1, max(0, int(max_mismatches)) + 1):
+        forms |= {canonical_kmer(v) for v in _variants_at_distance(primer, distance)}
+    return forms
+
+
+def prefetch_pool_counts(
+    prefixes: Iterable[str], primers: Iterable[str], max_mismatches: int
+) -> None:
+    """Fetch, in one batch per (prefix, k), every count ``primers`` can need.
+
+    For a caller that knows its candidate pool before it evaluates any panel:
+    the optimizer, whose tens of thousands of site-load evaluations all draw on
+    that pool. Afterwards ``site_counts`` serves those forms without the whole
+    table. Forms already fetched are not asked again, so a second call with an
+    overlapping pool costs only its new forms.
+
+    A table that does not exist is skipped, not reported: the lookup that
+    needs it raises the same FileNotFoundError it always did, and the callers
+    already decide what that means.
+    """
+    from neoswga.core import kmer_tables
+
+    by_k: dict[int, set[str]] = {}
+    for primer in primers:
+        by_k.setdefault(len(primer), set()).update(_forms_needed(primer, max_mismatches))
+    for k, forms in sorted(by_k.items()):
+        for prefix in prefixes:
+            known = _POOL_COUNTS.get((prefix, k), {})
+            missing = sorted(forms.difference(known))
+            if not missing:
+                continue
+            try:
+                fetched = kmer_tables.counts_for(prefix, k, missing)
+            except (FileNotFoundError, OSError):
+                continue
+            _POOL_COUNTS.setdefault((prefix, k), known).update(fetched)
+
+
+def forget_pool_counts() -> None:
+    """Drop every fetched count, e.g. before a table is rewritten in-process."""
+    _POOL_COUNTS.clear()
+
+
+def pool_counts_held() -> int:
+    """How many fetched counts are held, over every (prefix, k)."""
+    return sum(len(counts) for counts in _POOL_COUNTS.values())
+
+
+class _PoolCounts:
+    """The fetched counts of one (prefix, k), behind the ``.get`` of a dict.
+
+    A form outside them loads the whole table, once, and is answered from it,
+    so a lookup the fetch did not anticipate is slower, never zero.
+    """
+
+    def __init__(self, prefix: str, k: int, counts: dict[str, int]):
+        self._prefix, self._k, self._counts = prefix, k, counts
+        self._whole: dict[str, int] | None = None
+
+    def get(self, form: str, default: int = 0) -> int:
+        count = self._counts.get(form)
+        if count is not None:
+            return count
+        if self._whole is None:
+            logger.debug(
+                "%s is outside the counts fetched for %s at k=%d; loading the whole table",
+                form,
+                self._prefix,
+                self._k,
+            )
+            self._whole = load_kmer_counts(self._prefix, self._k)
+        return self._whole.get(form, default)
+
+
+def site_counts(prefix: str, k: int):
+    """Counts for the occupancy path: the fetched pool's, else the whole table.
+
+    Returns an object with a dict's ``.get``. Both answers are exact for every
+    form; the first holds only what ``prefetch_pool_counts`` fetched.
+    """
+    counts = _POOL_COUNTS.get((prefix, k))
+    if counts is None:
+        return load_kmer_counts(prefix, k)
+    return _PoolCounts(prefix, k, counts)
+
+
 def _count_of(
     kmers: Iterable[str],
-    tables: list[dict[str, int]],
+    tables: list,
     claimed: set[str] | None = None,
 ) -> int:
     """Total count over distinct canonical forms, across all genomes.
@@ -166,7 +268,7 @@ def mismatch_class_counts(
         disjoint, and a site falls in the class of its BEST match.
     """
     k = len(primer)
-    tables = [load_kmer_counts(prefix, k) for prefix in prefixes]
+    tables = [site_counts(prefix, k) for prefix in prefixes]
 
     # Walked nearest class first, carrying the canonical forms already counted.
     #
