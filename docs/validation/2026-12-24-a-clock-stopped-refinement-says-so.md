@@ -61,4 +61,39 @@ to each two-host refinement. That is a decision, and it needs a measurement this
 record does not have: the cost of 10,000 evaluations on D3 on today's code, and
 whether the D3 panels change when the clock is lifted. That measurement was held
 back on 2026-12-24 because the machine was short of memory (11.6 GB wired, swap
-6.4 of 7.2 GB used).
+6.4 of 7.2 GB used). It was made later the same day: see the last section.
+
+## The D3 measurement, made later the same day
+
+Run once memory had freed, on `main` at `46bea69`. The D3 directory was copied
+from the baseline and its `params_n12.json` was given `max_sets` 1, with two
+variants: `swap_max_seconds` 10 (shipped) and 2,000 (lifted). Each was run once
+with `scripts/benchmarking/time_default_optimize.py <copy> <params> 1 <out>`.
+The summary's `per_host` names both hosts, Lactobacillus and *Drosophila*.
+
+| D3 n12 | refinement | evaluations | stop | wall |
+|---|---|---|---|---|
+| clock 10 s | 3.84 s | 10,000 | `evaluation_limit` | 12.3 s |
+| clock 2,000 s | 3.77 s | 10,000 | `evaluation_limit` | 10.2 s |
+| recorded 2026-11-08 | 10.4 s | 251 | `time_limit` | -- |
+
+- **The clock no longer binds on D3.** Both runs reached the full count in under
+  4 s, and their `step4_improved_df.csv` files are byte-identical. An evaluation
+  costs about 0.38 ms against about 41 ms when D3 was recorded, roughly 100 times
+  less, after the Stage-2 and coverage change (2026-12-23) and the pool count
+  fetch (2026-12-24).
+- **The recorded D3 panel differs from today's by one primer.** `CGGTAAATCTAA` is
+  replaced by `CCTTACGTGAAC`, the same swap the 2026-12-23 change produced on
+  wMel against *Drosophila*: the recorded run was stopped by the clock before
+  it reached that swap.
+- **Decision: both bounds are left as they are.** On this machine the slowest
+  recorded case finishes its count with about 6 s to spare, so the 10 s clock
+  acts as a safety ceiling rather than as the bound that decides. A machine more
+  than about 2.5 times slower, or a much larger pool, would still reach it, and
+  the warning above then says so. Raising the default is warranted if that
+  warning appears in use.
+
+One run of each variant, one panel size, one machine. The other 13
+clock-stopped baseline runs were not re-run. Their recorded rates were all
+faster than D3's, so they would be expected to reach the count as well, but
+that was not measured.
