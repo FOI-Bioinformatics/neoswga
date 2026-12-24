@@ -1,9 +1,14 @@
 """Deterministic, bounded one-for-one refinement of a primer panel."""
 
+import functools
+import inspect
+import logging
 import math
 import time
 from collections import Counter
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -326,6 +331,38 @@ def _require_host_coverage(objective, panel) -> None:
         )
 
 
+def _reports_clock_stop(search):
+    """Warn when the clock, not the evaluation count, ended ``search``.
+
+    The panel is then whatever this machine reached in ``max_seconds``, so a
+    faster, slower or busier machine can deliver a different one from the same
+    input. 14 of 45 recorded diversity-baseline runs stopped this way. A
+    decorator rather than a call at each return, so the search keeps its
+    signature and its length budget.
+    """
+    signature = inspect.signature(search)
+
+    @functools.wraps(search)
+    def reporting(*args, **kwargs):
+        attempt = search(*args, **kwargs)
+        if attempt.stop_reason == "time_limit":
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            logger.warning(
+                "Swap refinement stopped on its time limit (swap_max_seconds=%g) after "
+                "%s of %s evaluations. The panel can differ on a faster or slower "
+                "machine; raise swap_max_seconds in params.json to let the evaluation "
+                "count decide.",
+                bound.arguments["max_seconds"],
+                f"{attempt.evaluations:,}",
+                f"{bound.arguments['max_evaluations']:,}",
+            )
+        return attempt
+
+    return reporting
+
+
+@_reports_clock_stop
 def refine_by_swaps(
     selected,
     candidates,
