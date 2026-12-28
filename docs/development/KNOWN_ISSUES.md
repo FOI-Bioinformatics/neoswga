@@ -46,9 +46,11 @@ position and are left there.
    untrusted depends on the installed version: a test driving the loader would
    exercise it on 0.15 and skip straight past it on 0.14.
 
-3. **Memory usage**: on the occupancy path, `optimize` no longer holds a
-   background table as a dict (since 2026-12-24). Other callers still do. Use
-   a Bloom filter for large backgrounds.
+3. **Memory usage**: on the occupancy path, no design or evaluation command
+   holds a background table as a dict any more (`optimize` and `plan-pool`
+   since 2026-12-24, `evaluate-set`, `improve-set` and the condition sweep
+   since 2026-12-28). The filter's occupancy ranking still does. Use a Bloom
+   filter for large backgrounds.
 
    **2026-12-24: `optimize` fetches the counts its pool needs.**
    `mismatch_counts.prefetch_pool_counts` asks each table once per (prefix, k),
@@ -57,11 +59,22 @@ position and are left there.
    loads the whole table only for a form outside them, so an unfetched form is
    never answered 0. On wMel against *Drosophila* the default run went from
    11.7-13.0 s to 7.9-8.0 s and from 1.15-1.38 GB peak RSS to 0.43 GB, with a
-   byte-identical `step4_improved_df.csv`. `plan-pool`, `evaluate-set`, the
-   condition sweep and the filter's occupancy ranking do not fetch and still
-   load whole tables. A run that widens its frontier more than once on
-   jellyfish text tables pays one table scan per widening.
+   byte-identical `step4_improved_df.csv`. A run that widens its frontier more
+   than once on jellyfish text tables pays one table scan per widening.
    `docs/validation/2026-12-24-background-counts-fetched-for-the-pool.md`.
+
+   **2026-12-28: the commands that weigh one set fetch that set's counts.**
+   That record listed `plan-pool` as still loading whole tables. Measured, it
+   does not: it goes through `run_panel_search`. `evaluate-set`, `improve-set`
+   and `optimize-conditions` with a set and a background did load whole
+   tables, and now call `prefetch_pool_counts` with their set; `improve-set`
+   fetches the set and every screened candidate once. On wMel against
+   *Drosophila*: `evaluate-set` went from 4.4-5.2 s to 1.7-1.8 s and from
+   1.1-1.2 GB to 0.25-0.29 GB, and the sweep from 4.1-5.8 s to 1.6-1.7 s and
+   0.10 GB. `improve-set` went from 45.9 s to 41.7 s and from 1.16 GB to
+   0.34 GB. Every output was byte-identical. The filter's occupancy ranking
+   (up to 50,000 candidates) still loads whole tables; that was not measured.
+   `docs/validation/2026-12-28-an-evaluated-set-fetches-only-its-counts.md`.
 
    **The path this entry used to name was fixed on 2026-09-25.** It read "the
    filter command loads all background k-mers into memory"; `filter`'s

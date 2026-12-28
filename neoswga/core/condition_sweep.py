@@ -108,6 +108,12 @@ def sweep_conditions(
     # must be weighed the same way or the grid is not comparable with itself.
     load_mode = site_load_mode(resolve_mismatch_model())
 
+    from neoswga.core.mismatch_counts import prefetch_pool_counts
+
+    # Every grid point weighs the same set, so its counts are fetched once
+    # rather than each table being loaded whole (Known Issue 3).
+    prefetch_pool_counts([*fg_prefixes, *bg_prefixes], primers, max_mismatches)
+
     points: list[ConditionPoint] = []
     skipped: list[tuple] = []
     for temp in temperatures:

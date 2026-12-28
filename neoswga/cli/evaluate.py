@@ -344,11 +344,15 @@ def _occupancy_selectivity(primers, fg_prefixes, bg_prefixes, conditions):
     there are no counts. Absent rather than silently substituted by the count
     ratio, since they are different numbers.
     """
+    from neoswga.core.mismatch_counts import prefetch_pool_counts
     from neoswga.core.occupancy import weighted_site_load
 
     if not bg_prefixes:
         return None
 
+    # The set's counts, fetched once, instead of each table loaded whole
+    # (Known Issue 3). A missing table is skipped here and raises below.
+    prefetch_pool_counts([*fg_prefixes, *bg_prefixes], primers, 1)
     try:
         fg_load = weighted_site_load(primers, fg_prefixes, conditions, 1)
         bg_load = weighted_site_load(primers, bg_prefixes, conditions, 1)

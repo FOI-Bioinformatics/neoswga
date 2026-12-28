@@ -424,6 +424,7 @@ def improve_set(
     eligible = [c for c, _partners in pool]
     if eligible:
         evaluator.quick(panel + eligible)
+    evaluator.fetch_counts(panel + eligible)
 
     current = evaluator.full(panel)
     without = {o: evaluator.quick([p for p in panel if p != o]) for o in panel if len(panel) > 1}
@@ -477,12 +478,28 @@ class _Evaluator:
     figures come from.
     """
 
+    #: The mismatch depth of `full`'s weighted load, and of `fetch_counts`.
+    max_mismatches = 1
+
     def __init__(self, specs: Sequence[ReferenceSpec], conditions: Any, extension: int):
         self.specs = list(specs)
         self.conditions = conditions
         self.extension = int(extension)
         self.sources = MemoisedSources()
         self._quick: dict[tuple[str, ...], ReferencePanelAssessment] = {}
+
+    def fetch_counts(self, primers: Sequence[str]) -> None:
+        """Fetch the weighted load's counts for every panel drawn from ``primers``.
+
+        One batch per reference (Known Issue 3). Without it each `full` on a
+        panel holding a new candidate fetches that candidate's forms in a
+        separate pass over every table.
+        """
+        if self.conditions is None:
+            return
+        from neoswga.core.mismatch_counts import prefetch_pool_counts
+
+        prefetch_pool_counts([s.prefix for s in self.specs], primers, self.max_mismatches)
 
     def quick(self, panel: Sequence[str]) -> ReferencePanelAssessment:
         key = tuple(panel)
@@ -498,6 +515,7 @@ class _Evaluator:
             self.specs,
             self.conditions,
             extension=self.extension,
+            max_mismatches=self.max_mismatches,
             sources=self.sources,
         )
 

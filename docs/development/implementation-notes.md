@@ -568,6 +568,16 @@ frontier (`mismatch_counts.prefetch_pool_counts`). On the same pair that took
 Stage-1 selection from about 6.6 s to 2.0 s and the step to about 8 s, with
 peak RSS 0.43 GB instead of 1.2-1.4 GB and a byte-identical result
 (`docs/validation/2026-12-24-background-counts-fetched-for-the-pool.md`).
+`plan-pool` reaches the same fetch through `run_panel_search`. Since
+2026-12-28 the commands that weigh one known set fetch it too:
+`condition_sweep.sweep_conditions` once before its grid,
+`cli.evaluate._occupancy_selectivity`, `PanelSources.weighted_load`, and
+`set_improvement._Evaluator.fetch_counts`, which `improve_set` calls once with
+the set and every screened candidate so that no later `full` evaluation makes a
+second pass over a table. `evaluate-set` went from about 4.7 s and 1.2 GB to
+1.8 s and 0.3 GB with byte-identical output; the filter's occupancy ranking
+still loads whole tables
+(`docs/validation/2026-12-28-an-evaluated-set-fetches-only-its-counts.md`).
 
 **Coverage reach (important):** optimizers SELECT for coverage at the realistic
 per-primer reach (`coverage.polymerase_extension_reach('realistic')`, ~3 kb for
