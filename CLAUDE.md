@@ -384,9 +384,12 @@ Full text: [docs/development/KNOWN_ISSUES.md](docs/development/KNOWN_ISSUES.md).
    (`mismatch_counts.prefetch_pool_counts`, on the opening pool and on every
    widened frontier) since 2026-12-24. A form outside them loads the whole
    table and is never answered 0. wMel/*Drosophila*: 12 s to 8 s,
-   1.2-1.4 GB to 0.43 GB, identical output. `plan-pool`, `evaluate-set` and
-   the condition sweep still load whole tables
-   (`2026-12-24-background-counts-fetched-for-the-pool.md`).
+   1.2-1.4 GB to 0.43 GB, identical output. `plan-pool` goes through the same
+   fetch; `evaluate-set`, `improve-set` and the condition sweep fetch their
+   set since 2026-12-28 (`evaluate-set` 4.7 s to 1.8 s, 1.2 GB to 0.3 GB).
+   Only the filter's occupancy ranking still loads whole tables
+   (`2026-12-24-background-counts-fetched-for-the-pool.md`,
+   `2026-12-28-an-evaluated-set-fetches-only-its-counts.md`).
 4. **PositionCache strand** is `'forward'`, `'reverse'` or `'both'`, not `+`/`-`.
 5. **pyahocorasick past 2 Gb** finds nothing, silently. The chunked scan works
    around it; a canary test fails when the installed version changes.

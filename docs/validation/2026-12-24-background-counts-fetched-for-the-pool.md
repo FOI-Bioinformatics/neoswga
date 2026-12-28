@@ -97,7 +97,10 @@ streaming scan, which keeps only the requested forms.
 - **A primer outside every fetched pool is still counted exactly**, from the
   whole table, at the old cost. `plan-pool`, `evaluate-set`, the condition
   sweep and the filter's occupancy ranking do not fetch, so they behave as
-  before.
+  before. *Correction, 2026-12-28:* `plan-pool` does fetch, through
+  `run_panel_search`, and loaded no whole table when measured. `evaluate-set`,
+  `improve-set` and the condition sweep were changed to fetch on that date
+  ([an evaluated set fetches only its counts](2026-12-28-an-evaluated-set-fetches-only-its-counts.md)).
 - **The fetched counts persist for the process**, like the whole-table cache
   they sit beside. `forget_pool_counts()` drops them.
 

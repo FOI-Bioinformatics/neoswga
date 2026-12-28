@@ -173,8 +173,11 @@ class PanelSources:
     def weighted_load(
         self, panel: Sequence[str], prefix: str, conditions: Any, max_mismatches: int
     ) -> float:
+        from neoswga.core.mismatch_counts import prefetch_pool_counts
         from neoswga.core.occupancy import weighted_site_load
 
+        # The panel's counts rather than the whole table (Known Issue 3).
+        prefetch_pool_counts([prefix], panel, max_mismatches)
         return weighted_site_load(list(panel), [prefix], conditions, max_mismatches)
 
 
