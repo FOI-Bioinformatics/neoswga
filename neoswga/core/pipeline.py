@@ -1,18 +1,14 @@
-import argparse
-import json
 import logging
-import multiprocessing
 import os
-import pickle
-import sys
-import warnings
 
 import numpy as np
 import pandas as pd
 
 from neoswga.core import filter as filter_module
-from neoswga.core import kmer_tables, parameter, rf_preprocessing, string_search, utility
-from neoswga.core.filter import check_gini_stage_kept_something
+from neoswga.core import kmer_tables, parameter, rf_preprocessing, string_search
+
+# Re-exported: tests import it from here.
+from neoswga.core.filter import check_gini_stage_kept_something  # noqa: F401
 
 # Extracted 2026-10-02 when recording `background_aggregate` beside
 # `occupancy_ranking_mode` put this module against its size ceiling.
