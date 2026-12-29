@@ -26,7 +26,7 @@ the rules a change must keep.
   neoswga/core/registry/INCONSISTENCIES.md, neoswga/core/registry/model_evidence.json.
   A prior skill file listed these as OPEN in 2026-08 and they may now be fixed; re-verify
   any that fall in your area against the CURRENT code:
-  the swga-chemistry skill file references/known-issues.md (outside the repository)
+  the swga-chemistry skill's known-issues list (outside the repository)
   (items 10-20). Report each one as still-open / fixed / changed, with evidence.
 - chemistry_model_evidence.md states that the primary literature was NOT re-read when the
   registry was compiled. Re-checking constants against primary sources is the point of this

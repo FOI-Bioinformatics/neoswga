@@ -24,7 +24,7 @@ mechanistic effects), stochastic_simulator.py (processivity_step), thermodynamic
 Tests consulted: test_model_evidence_contract.py, test_magnesium_recommendations_are_isothermal.py,
 test_reaction_conditions.py (Mg section).
 Records consulted: docs/validation/chemistry_model_evidence.md, INCONSISTENCIES.md,
-~/.claude/skills/swga-chemistry/references/known-issues.md items 10-20.
+the swga-chemistry skill's known-issues list (outside the repository), items 10-20.
 
 Default design path, as traced: `get_params` -> phi29, 30 C, na_conc 50 mM, mg_conc 10 mM,
 nh4/k/dntp 0, dtt 4 mM, primer_conc 0.5 uM, no additives, Tm window 20-50 C, k 6-12

@@ -36,7 +36,7 @@ Records checked before reporting: CLAUDE.md, `docs/development/implementation-no
 `2026-12-16-functionality-and-performance-audit.md`, `2026-09-23-stage-one-alignment.md`,
 `frontier_refill_on_optimize_2026-09-19.md`, `2026-10-26-stage2-determinism.md`,
 `selection_weights_are_inert_2026-09-21.md`, `2026-12-23-stage2-and-coverage-without-copies.md`,
-`2026-11-24-tier2-bug-sweep.md`, the skill's `references/known-issues.md` items 14-15, and the
+`2026-11-24-tier2-bug-sweep.md`, the swga-chemistry skill's known-issues list, items 14-15, and the
 user's memory note on the swap clock.
 
 ## 2. Findings

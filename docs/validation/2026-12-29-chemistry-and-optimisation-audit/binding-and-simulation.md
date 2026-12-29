@@ -30,7 +30,7 @@ Records consulted: `docs/validation/2026-10-02-position-dependent-mismatch.md`,
 `reach_calibration.md`, `2026-09-23-reach-refit-directional.md`,
 `2026-10-29-off-gap-gini.md`, `pool_selection_audit_2026-09-18.md`,
 `docs/development/KNOWN_ISSUES.md` (9, 17, 25), `implementation-notes.md`,
-`~/.claude/skills/swga-chemistry/references/known-issues.md` (items 10-20).
+the swga-chemistry skill's known-issues list (outside the repository) (items 10-20).
 
 ## 2. Findings
 

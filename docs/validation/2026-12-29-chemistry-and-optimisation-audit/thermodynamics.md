@@ -19,7 +19,7 @@ In full or in the relevant parts, under `neoswga/core/`: `thermodynamics.py`,
 `primer_attributes.py`, `pipeline_qa_integration.py`, `advanced_features.py` (thermo part),
 `export.py` (Tm). Records: `registry/model_evidence.json`, `docs/SCIENCE_CITATIONS.md`,
 `docs/validation/chemistry_model_evidence.md`, `dimer_stability_floor_2026-09-18.md`,
-`2026-10-02-position-dependent-mismatch.md`, and the skill's `known-issues.md`.
+`2026-10-02-position-dependent-mismatch.md`, and the swga-chemistry skill's known-issues list (outside the repository).
 
 Scripts behind the evidence (scratchpad, `t_work/`): `tm_compare.py`, `gate_flip.py`,
 `ss_check.py`, `stage0_rate.py`, `mm_dtm.py`, `misc.py`, `bio_tables.py`.
@@ -329,7 +329,7 @@ Scripts behind the evidence (scratchpad, `t_work/`): `tm_compare.py`, `gate_flip
 
 ## 3. Re-verification of prior open items in this area
 
-From `~/.claude/skills/swga-chemistry/references/known-issues.md` and the in-repo records:
+From the swga-chemistry skill's known-issues list (outside the repository) and the in-repo records:
 
 | Item | Status now | Evidence |
 |---|---|---|
