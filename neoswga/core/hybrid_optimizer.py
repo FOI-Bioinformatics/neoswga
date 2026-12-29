@@ -942,10 +942,15 @@ class HybridOptimizer(ThermoScreenMixin):
             if best_to_remove:
                 current_primers.remove(best_to_remove)
                 current_node_set -= nodes_by_primer.get(best_to_remove, set())
+                # Keyed as `_bin_occupancy` keys the count. Decrementing by the
+                # region object created a key the count did not hold, so no
+                # count went down and every later removal was priced on the
+                # opening panel (audit finding O1, 2026-12-29).
                 for b in bins_by_primer.get(best_to_remove, ()):
-                    bin_counts[b] -= 1
-                    if bin_counts[b] <= 0:
-                        del bin_counts[b]
+                    key = self._bin_key(b)
+                    bin_counts[key] -= 1
+                    if bin_counts[key] <= 0:
+                        del bin_counts[key]
                 if verbose and len(current_primers) % 5 == 0:
                     logger.info(f"  Reduced to {len(current_primers)} primers...")
             else:
