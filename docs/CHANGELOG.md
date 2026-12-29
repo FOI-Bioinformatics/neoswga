@@ -18,6 +18,10 @@ All notable changes to NeoSWGA are documented in this file.
   On wMel against Drosophila (k=12, 12 primers, hybrid) `optimize` took 22.9 s
   at 1 and 82.3 s at 5, and set 0 was byte-identical. Set `max_sets` in
   params.json to ask for alternatives; a params file that sets it is unchanged.
+- **CI and the nightly workflow run on ubuntu-latest only.** The macOS jobs
+  were cancelled repeatedly from December 2026 with no runner assigned, and
+  they tested nothing platform-specific. Development happens on macOS, so the
+  suite is still run there locally before a change is pushed.
 
 ### The configured reaction now reaches the optimizer
 
