@@ -1,5 +1,9 @@
 name: CI
 
+# One platform: ubuntu-latest, Python 3.13 (`requires-python = ">=3.13"`).
+# The macOS job was removed on 2026-12-29: from December 2026 it was cancelled
+# repeatedly with no runner assigned, and it tested nothing platform-specific.
+
 on:
   push:
     branches: [main]
@@ -12,16 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.13
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
 
       - name: Install linting tools
-        # Pin black/isort to exact versions: their formatting output changes
-        # between releases, so an unpinned range makes `--check` nondeterministic
-        # (a newer black on the runner can demand reformatting the repo cannot
-        # reproduce locally). Bump deliberately, reformatting in the same commit.
+        # Pinned exactly: black/isort output and mypy's counts change between
+        # releases. Bump deliberately, in the same commit as the reformat or
+        # the new type baseline.
         run: pip install "black==26.5.1" "isort==8.0.1" "ruff>=0.5.0" "mypy==1.19.1"
 
       - name: Check formatting with black
@@ -30,101 +32,27 @@ jobs:
       - name: Check import ordering with isort
         run: isort --check neoswga/
 
-      - name: Lint with ruff (BLOCKING, defect-prone rules only)
-        # Blocking because these catch wrong behaviour, not style, and the
-        # package is already clean of every one of them -- so this costs
-        # nothing today and guards against the next instance.
-        #
-        # Kept narrow deliberately. The full ruff run reports about 2,700
-        # findings in `neoswga/`, of which roughly 2,200 are typing
-        # modernisation (`typing.List` -> `list`) with no behavioural content.
-        # Blocking on those would mean a 2,200-line mechanical diff for no
-        # defect caught, and would bury the rules that do catch defects.
-        #
-        # The case for this step is not hypothetical: the `zip()`-without-
-        # `strict` family surfaced a real one on 2026-09-22, where coverage
-        # analysis silently dropped a target when two params.json lists
-        # disagreed.
-        #
-        # B905 joined the set once all 64 sites carried a judgement. It is the
-        # one rule here that needed a decision per site rather than a fix: 61
-        # pair sequences that are equal by construction, where `strict=True`
-        # asserts the invariant, and 4 truncate on purpose and had to write
-        # down why. `tests/test_every_zip_states_its_pairing.py` holds the
-        # second half, which ruff cannot check -- that a `strict=False` states
-        # its reason rather than being the quiet way to silence this rule.
+      - name: Lint with ruff (blocking, defect-prone rules only)
+        # These rules catch wrong behaviour, not style. B905 (zip without
+        # strict) is paired with tests/test_every_zip_states_its_pairing.py.
         run: >
           ruff check neoswga
           --select E711,E712,E713,E714,F632,F702,B006,B008,B017,S102,S307,B905
 
-      - name: Lint with ruff (non-blocking informational baseline)
-        continue-on-error: true
-        run: ruff check neoswga tests
-
-      - name: Type-error ratchet (BLOCKING)
-        # The gate. A file may improve freely, may not get worse, and a file
-        # not in `tests/type_error_baseline.json` -- a new module, or a renamed
-        # one -- must be clean.
-        #
-        # It runs HERE and nowhere else because the counts depend on which
-        # optional dependencies are importable: mypy sees more when it can
-        # resolve an import. Measured 2026-09-22, the same commit and the same
-        # mypy version gave 200 errors in 53 files on a developer machine and
-        # 164 in 46 in this job, which installs the linters and nothing else.
-        # Running it in the six-cell test matrix compared one environment's
-        # measurement against another's baseline and failed for a reason that
-        # was not a defect.
-        #
-        # That is also why mypy is pinned exactly above, as black and isort
-        # already are: an upgrade moves the counts with nothing in this
-        # repository changing. Adding pytest to an otherwise mypy-only venv
-        # moved the totals by itself, so this step must install nothing.
-        #
-        # It is a script rather than a test because `tests/conftest.py` imports
-        # numpy, which this job does not have. `tests/test_the_type_errors_can
-        # _only_shrink.py` tests the rule it applies, against synthetic counts.
-        #
-        # A file the baseline lists and this run finds CLEAN is reported and
-        # does not fail: seven such files are clean on this runner and carry
-        # errors on a macOS/3.11.14 machine with the identical pinned mypy.
-        # Deleting the entry on one platform's evidence would make the file
-        # unlisted, so the first error anywhere else would fail as a new
-        # module -- the rule would get worse the more environments it saw.
+      - name: Type-error ratchet (blocking)
+        # A file may improve, may not get worse, and a file absent from
+        # tests/type_error_baseline.json must be clean. It runs here because
+        # the counts depend on what is installed, and this job installs only
+        # the linters.
         run: python scripts/check_type_ratchet.py
 
-      - name: Static type check with mypy (informational; the ratchet above is the gate)
-        # Printed for a human to read. The check that can FAIL a build is
-        # `tests/test_the_type_errors_can_only_shrink.py`, which compares this
-        # same invocation against a recorded per-file baseline.
-        #
-        # Repository-wide blocking is not affordable: 200 errors across 53
-        # files, most in modules nobody is editing. Turning it on would mean a
-        # large mechanical diff or a permanently red check, and a permanently
-        # red check teaches people to merge past a failing gate -- which is
-        # what the doubly-suppressed dependency audit was teaching.
-        #
-        # The ratchet gives the half that matters instead: a file may improve
-        # freely, may not get worse, and a NEW module must be clean.
+      - name: mypy (informational; the ratchet above is the gate)
         continue-on-error: true
         run: mypy neoswga --ignore-missing-imports --no-strict-optional
 
-      - name: Dependency vulnerability audit (advisory, not blocking)
-        # Suppressed once, not twice. This step carried BOTH
-        # `continue-on-error: true` and a trailing `|| true`, and the second
-        # one is the harmful half: it makes the step exit 0 whatever pip-audit
-        # found, so a run with vulnerable dependencies renders as a green tick
-        # beside the words "vulnerability audit". A reader glancing at CI reads
-        # that as "no vulnerabilities" -- which is this repository's recurring
-        # defect, a favourable default standing in for an unmeasured result.
-        #
-        # `continue-on-error` alone is the honest form of the same policy: a
-        # finding shows the step as not-green and annotates the run, while the
-        # job still passes. Nobody is blocked and nobody is misled.
-        #
-        # Not blocking, deliberately. A CVE published against a transitive
-        # dependency turns CI red with no change to this repository, which
-        # trains people to merge through a red tick. Making it blocking is a
-        # decision about who fields that alert, not a repair.
+      - name: Dependency vulnerability audit (advisory)
+        # continue-on-error only, so a finding shows as not-green without
+        # blocking the job.
         continue-on-error: true
         run: |
           pip install pip-audit
@@ -132,153 +60,65 @@ jobs:
 
   test:
     needs: lint
-    runs-on: ${{ matrix.os }}
-    strategy:
-      # Run every cell to completion. With fail-fast the first cell to fail
-      # cancels the other five, and a fault specific to one runner then
-      # presents as a total failure across every platform: a missing wheel for
-      # an optional dependency on macos/3.12 once cancelled all six jobs, and
-      # telling that apart from a real regression needed per-job API queries.
-      # Six matrix cells are cheap; misreading them is not.
-      fail-fast: false
-      matrix:
-        # 3.13 only: `requires-python` is ">=3.13", so an older interpreter
-        # cannot install this package and testing one would measure something
-        # nobody can run.
-        python-version: ["3.13"]
-        os: [ubuntu-latest, macos-latest]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.13"
 
-      - name: Install Jellyfish (k-mer counter)
-        run: |
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            sudo apt-get update && sudo apt-get install -y jellyfish
-          else
-            brew install jellyfish
-          fi
-
-      - name: Install KMC3 (the preferred k-mer counter)
-        # Both counters are installed because which one is present changes
-        # which code path runs: `select_backend` prefers KMC and falls back to
-        # jellyfish, so a runner with jellyfish alone never exercised the
-        # preferred path. Four tests encoded that gap -- they asserted
-        # jellyfish's `*mer_all.txt` artifact, or that an absent jellyfish is
-        # fatal, neither of which holds once KMC is installed.
-        #
-        # From the upstream release rather than a package manager: KMC is not
-        # in apt or the default brew taps, and the conda route would put a
-        # second Python on PATH. The tarball carries the three binaries and
-        # nothing else. Pinned to a version, so a new upstream release cannot
-        # change what CI measures without a commit here; 3.2.4 is the version
-        # every figure in docs/validation/kmer_counter_comparison_2026-09-25.md
-        # was measured with.
+      - name: Install the k-mer counters (jellyfish and KMC 3.2.4)
+        # Both, because `select_backend` prefers KMC and falls back to
+        # jellyfish, and each path has tests. KMC is pinned to the version
+        # every recorded figure was measured with.
         run: |
           set -euo pipefail
-          VERSION=3.2.4
-          case "${{ runner.os }}" in
-            Linux) PLATFORM=linux ;;
-            macOS) PLATFORM=mac ;;
-            *) echo "no KMC build for ${{ runner.os }}" >&2; exit 1 ;;
-          esac
-          # Read the architecture rather than assuming it: upstream ships x64
-          # and arm64 for both platforms, and GitHub has changed the default
-          # macOS runner's architecture before.
-          case "$(uname -m)" in
-            x86_64) ARCH=x64 ;;
-            arm64|aarch64) ARCH=arm64 ;;
-            *) echo "no KMC build for $(uname -m)" >&2; exit 1 ;;
-          esac
-          ASSET="KMC${VERSION}.${PLATFORM}.${ARCH}.tar.gz"
+          sudo apt-get update && sudo apt-get install -y jellyfish
           curl -fsSL -o kmc.tar.gz \
-            "https://github.com/refresh-bio/KMC/releases/download/v${VERSION}/${ASSET}"
+            "https://github.com/refresh-bio/KMC/releases/download/v3.2.4/KMC3.2.4.linux.x64.tar.gz"
           mkdir -p "$HOME/kmc"
           tar xzf kmc.tar.gz -C "$HOME/kmc"
           echo "$HOME/kmc/bin" >> "$GITHUB_PATH"
 
       - name: Show which counters are installed
-        # Printed because a silent fallback is the thing this pair of steps
-        # exists to prevent: if the KMC install ever breaks, the suite still
-        # passes on jellyfish and nothing in the log would say so.
+        # So a broken KMC install cannot pass silently on jellyfish.
         run: |
           kmc | head -1
           kmc_tools | head -1
           jellyfish --version
 
-      - name: Install package with dev dependencies
-        # The optional extras are installed because tests guard on them with
-        # `importorskip`. With `.[dev]` alone, 19 modules skipped at collection
-        # and 185 tests never ran here, the Bloom and BAM suites among them,
-        # while the job stayed green. `interactive` is Plotly, which 15 report
-        # tests skip without.
+      - name: Install package with dev and optional extras
+        # The extras are installed because tests guard on them with
+        # importorskip; without them about 185 tests skip.
         run: pip install -e ".[dev,improved,bam,viz,interactive]"
 
       - name: Run tests
-        # `-m "not scale"` because the scale marker declares itself "opt-in;
-        # nightly workflow only" and this job was running those tests in all six
-        # cells while the nightly workflow excluded them. One of the four is a
-        # memory measurement, which is the kind least suited to six
-        # heterogeneous runners. They now run in nightly.yml, where the marker
-        # always said they would.
-        #
-        # Coverage is measured in ONE cell. It is a property of the code, not
-        # of the platform, so a second measurement is computed and thrown away
-        # while slowing the cell that produced it. ubuntu-latest is this
-        # repository's reference environment: the lint job and the type ratchet
-        # both run there, so a coverage figure from it is comparable with the
-        # other numbers anyone quotes.
-        #
-        # The gate travels with the measurement. `--cov-fail-under=50` applies
-        # wherever coverage is computed, so moving it does not weaken it, and a
-        # cell that does not measure coverage cannot fail on it.
-        #
-        # `-rs` prints each skip with its reason. Without it the log holds a
-        # count only, so a test that stopped running is indistinguishable from
-        # one that was always opt-in.
-        run: |
-          COVERAGE=""
-          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-            COVERAGE="--cov=neoswga --cov-report=term-missing --cov-fail-under=50"
-          fi
-          pytest tests/ -m "not scale" -q -rs --tb=short $COVERAGE
+        # `scale` tests run in nightly.yml. `-rs` prints each skip's reason.
+        run: >
+          pytest tests/ -m "not scale" -q -rs --tb=short
+          --cov=neoswga --cov-report=term-missing --cov-fail-under=50
 
   build:
-    # `needs: lint`, not `needs: test`. This job checks PACKAGING and publishes
-    # nothing, so it does not depend on the suite passing. Behind the six test
-    # cells a packaging omission surfaced about twenty minutes after the push
-    # instead of about one -- and that class is not hypothetical here: a built
-    # wheel once shipped without `neoswga.core.registry`, which the import-smoke
-    # step below exists to catch. It still gates on lint, so a branch that
-    # cannot be formatted or typed does not spend a runner on a build.
+    # Needs lint, not test, so a packaging fault shows within minutes.
     needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.13
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
 
-      - name: Install build tools
-        run: pip install build twine
-
-      - name: Build package
-        run: python -m build
-
-      - name: Check distribution
-        run: twine check dist/*
+      - name: Build and check the distribution
+        run: |
+          pip install build twine
+          python -m build
+          twine check dist/*
 
       - name: Install the built wheel and import-smoke it
-        # Guards the packaging-omission class: a wheel can build + pass `twine
-        # check` yet omit a subpackage (e.g. neoswga.cli) or data file (the
-        # model / checksums), breaking real installs. Install into a clean venv
-        # and import the entry point + every cli submodule + the bundled model.
+        # A wheel can build and pass `twine check` yet omit a subpackage or a
+        # data file.
         run: |
           python -m venv /tmp/wheel-venv
           /tmp/wheel-venv/bin/pip install dist/*.whl
@@ -290,7 +130,6 @@ jobs:
           assert subs, "neoswga.cli shipped with no submodules"
           for name in subs:
               importlib.import_module(f"neoswga.cli.{name}")
-          # bundled model + checksums must be present in the installed package
           from importlib.resources import files
           models = files("neoswga.core") / "models"
           assert (models / "random_forest_filter.skops").is_file(), "model not packaged"
@@ -301,11 +140,7 @@ jobs:
           PY
 
       - name: Run the installed console script
-        # Importing `neoswga.cli_unified` does not prove the `neoswga` entry
-        # point is wired: a wheel can ship every module and still declare the
-        # console script wrongly, and the import-smoke above would pass. These
-        # are the three commands that need no genome, no jellyfish and no
-        # params file, so they run anywhere.
+        # Import alone does not prove the `neoswga` entry point is wired.
         run: |
           /tmp/wheel-venv/bin/neoswga --version
           /tmp/wheel-venv/bin/neoswga --help > /dev/null
