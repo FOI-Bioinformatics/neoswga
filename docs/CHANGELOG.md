@@ -23,6 +23,17 @@ All notable changes to NeoSWGA are documented in this file.
   they tested nothing platform-specific. Development happens on macOS, so the
   suite is still run there locally before a change is pushed.
 
+### Fixed
+
+- **`hybrid` Stage 2 priced every removal on the opening panel.** The
+  network refinement removes one primer at a time and charges each candidate
+  the bins only it covers, read from a per-bin count. The count was keyed on
+  bin coordinates and decremented by the region object, so no count ever went
+  down. Delivered panels change: on wMel against Drosophila (k=12) the
+  Jaccard overlap with the previous panel is 0.71, 0.85 and 0.66 at 6, 12 and
+  24 primers, with mixed effect on coverage and host sites
+  (`docs/validation/2026-12-29-stage2-prices-coverage-on-current-counts.md`).
+
 ### The configured reaction now reaches the optimizer
 
 #### FIXED — action may be needed on designs produced before 2026-10-26

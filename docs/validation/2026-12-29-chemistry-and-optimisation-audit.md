@@ -132,6 +132,8 @@ Ordered by how directly a user acts on the output.
 
 1. **O1.** A one-line keying fix with a regression test. It changes delivered
    panels, so the change needs the measurement above and a record.
+   Fixed 2026-12-29:
+   [2026-12-29-stage2-prices-coverage-on-current-counts.md](2026-12-29-stage2-prices-coverage-on-current-counts.md).
 2. **B1.** Evaluate both orientations of each canonical k-mer and deliver the
    one that passes, or decide deliberately to keep one orientation. This changes
    shortlists.
