@@ -137,6 +137,8 @@ Ordered by how directly a user acts on the output.
 2. **B1.** Evaluate both orientations of each canonical k-mer and deliver the
    one that passes, or decide deliberately to keep one orientation. This changes
    shortlists.
+   Fixed 2026-12-31:
+   [2026-12-31-a-binding-site-set-is-judged-in-both-orientations.md](2026-12-31-a-binding-site-set-is-judged-in-both-orientations.md).
 3. **B3, T5.** Unknown-as-best and unknown-as-zero, under the project's own
    rules.
 4. **The Tm model as one decision (T1, T2, C6, T13, and the phi29 window).**

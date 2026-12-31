@@ -186,12 +186,12 @@ def test_the_scan_agrees_with_the_counted_table(tmp_path):
     assert kmer_tables.table_exists(prefix, k)
 
     queries = every_kmer(records, k)[:500]
-    # Only canonical spellings: `counts_for` reports 0 for the other spelling
-    # of a pair, since a canonical table stores one of the two. Every caller in
-    # this package passes k-mers read from such a table, so this is the
-    # comparison the pipeline actually makes.
-    queries = [kmer for kmer in queries if canonical(kmer) == kmer]
-    assert queries, "the fixture produced no canonical queries to compare"
+    # Both spellings of each pair. `counts_for` reported 0 for the spelling a
+    # canonical table does not store until step 2 began delivering reverse
+    # complements (audit finding B1, 2026-12-29); the two routes now agree on
+    # either spelling.
+    assert any(canonical(kmer) != kmer for kmer in queries)
+    assert any(canonical(kmer) == kmer for kmer in queries)
 
     from_table = kmer_tables.counts_for(prefix, k, queries)
     from_scan = query_scan.count_kmers(genome, k, queries)
@@ -218,19 +218,18 @@ def test_the_scan_agrees_with_kmc_specifically(tmp_path):
 
 
 @pytest.mark.skipif(not _a_counter_is_available(), reason="no k-mer counter installed")
-def test_the_one_query_the_two_routes_answer_differently(tmp_path):
-    """A non-canonical spelling: the table says 0, the scan says the real count.
+def test_a_non_canonical_spelling_is_answered_alike_by_both_routes(tmp_path):
+    """A non-canonical spelling: the table and the scan both give the real count.
 
-    A canonical table stores one spelling of each reverse-complement pair, so
-    `counts_for` cannot answer for the other one and returns 0 -- a zero that
-    is not a measurement. The scan counts the pair.
-
-    Both behaviours are asserted rather than reconciled. Every caller in this
-    package reads its k-mers from a canonical table, so no query the pipeline
-    makes is affected: measured on Drosophila at k=18, all 608 canonical
-    queries agreed and all 13 disagreements were non-canonical spellings.
-    Pinning both is what stops the gap widening unnoticed, and what would make
-    a deliberate fix to `counts_for` visible as a change here.
+    A canonical table stores one spelling of each reverse-complement pair.
+    `counts_for` returned 0 for the other one -- a zero that is not a
+    measurement -- while the scan counted the pair; measured on Drosophila at
+    k=18, all 13 disagreements of 1,272 queries were non-canonical spellings.
+    That was harmless while every caller passed spellings read from a table.
+    Step 2 now delivers the reverse complement of a stored k-mer when only that
+    spelling passes the 3' rules (audit finding B1, 2026-12-29), so
+    `counts_for` answers every spelling with the canonical count, and this test
+    pins that the two routes agree.
     """
     from neoswga.core import kmer_counter
 
@@ -245,8 +244,9 @@ def test_the_one_query_the_two_routes_answer_differently(tmp_path):
     assert spellings, "the fixture produced no non-canonical window"
     probe = spellings[0]
 
-    assert kmer_tables.counts_for(prefix, k, [probe])[probe] == 0
-    assert query_scan.count_kmers(genome, k, [probe])[probe] >= 1
+    from_table = kmer_tables.counts_for(prefix, k, [probe])[probe]
+    assert from_table >= 1
+    assert query_scan.count_kmers(genome, k, [probe])[probe] == from_table
     # And the canonical spelling of the same k-mer agrees on both routes.
     mate = canonical(probe)
     assert kmer_tables.counts_for(prefix, k, [mate]) == query_scan.count_kmers(genome, k, [mate])

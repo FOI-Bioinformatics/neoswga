@@ -46,9 +46,11 @@ Sites are measured by one of two routes, and the record says which.
                332 MB peak on a 144 Mb reference and 2.3 GB on hg38.
 
 The two agree on the site count. A canonical table stores one spelling of each
-reverse-complement pair and answers 0 for the other, so the counts route asks
-for both spellings and keeps the larger -- that 0 is not a measurement. The same
-record documents the difference, measured at 13 of 1,272 queries at k=18.
+reverse-complement pair. It answered 0 for the other until `counts_for` began
+answering every spelling with the canonical count (audit finding B1,
+2026-12-29), so the counts route asks for both spellings and keeps the larger;
+the two are now equal. The same record documents the difference, measured at
+13 of 1,272 queries at k=18.
 """
 
 from __future__ import annotations
@@ -648,8 +650,9 @@ def _measure_counts(
 
     per_primer: dict[str, int | None] = {}
     for k, group in sorted(by_k.items()):
-        # Both spellings, because a canonical table holds the pair under one of
-        # them and answers 0 for the other, and that 0 is not a measurement.
+        # Both spellings. A canonical table holds the pair under one of them;
+        # `counts_for` answers both with that count since 2026-12-29, and
+        # before that answered 0 for the other, which is not a measurement.
         # docs/validation/query_scan_2026-09-25.md measures the difference.
         wanted = sorted({*group, *(reverse_complement(p) for p in group)})
         try:

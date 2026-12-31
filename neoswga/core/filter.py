@@ -22,6 +22,7 @@ from neoswga.core.parameter import (
     default_tm_range,
 )
 from neoswga.core.reaction_conditions import ReactionConditions, build_reaction_conditions
+from neoswga.core.thermodynamics import reverse_complement
 
 logger = logging.getLogger(__name__)
 
@@ -634,6 +635,45 @@ def filter_extra(primer: str) -> bool:
         return False
 
     return True
+
+
+def deliverable_orientation(primer: str) -> str | None:
+    """The spelling of this binding-site set to deliver, or None if neither passes.
+
+    A k-mer and its reverse complement bind the same sites, one on each strand,
+    with the same Tm and GC, but `filter_extra` reads the 3' end in two of its
+    rules. The counter stores the lexicographically smaller spelling, so judging
+    that spelling alone made survival depend on an alphabetical tie-break: about
+    19% of random 10-mers failed only because of it (audit finding B1,
+    2026-12-29). The stored spelling is kept when it passes, so every candidate
+    that passed before is delivered unchanged; its reverse complement is
+    delivered only when the stored one fails and it passes.
+    """
+    if filter_extra(primer):
+        return primer
+    other = reverse_complement(primer)
+    if other != primer and filter_extra(other):
+        return other
+    return None
+
+
+def apply_sequence_rules(rate_df: pd.DataFrame) -> pd.DataFrame:
+    """The rows of `rate_df` that pass `filter_extra` in either orientation.
+
+    A row's `primer` becomes the spelling `deliverable_orientation` chose. The
+    other columns were measured on the stored spelling and describe the same
+    sites under either one, so they are kept as they are.
+    """
+    chosen = rate_df["primer"].map(deliverable_orientation)
+    kept = rate_df[chosen.notna()].copy()
+    flipped = int((chosen.notna() & (chosen != rate_df["primer"])).sum())
+    kept["primer"] = chosen[chosen.notna()]
+    if flipped:
+        logger.info(
+            f"{flipped} candidate(s) pass the sequence rules only as the reverse "
+            f"complement of the stored k-mer and are delivered in that orientation"
+        )
+    return kept
 
 
 def _resolve_background_source() -> tuple[bool, str | None]:
