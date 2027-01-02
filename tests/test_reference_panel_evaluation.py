@@ -198,7 +198,8 @@ def test_a_host_by_fasta_counts_the_same_sites_as_a_host_with_a_table(
     configured = tmp_path / "configured" / "host"
     configured.parent.mkdir()
     table = configured.parent / f"{configured.name}_{K}mer_all.txt"
-    table.write_text("".join(f"{p}\t{expected[p]}\n" for p in primers))
+    # Keyed by the canonical spelling, which is what a counted table holds.
+    table.write_text("".join(f"{min(p, _reverse_complement(p))}\t{expected[p]}\n" for p in primers))
 
     # The host given by path: a prefix in a directory with no table at all.
     by_path = tmp_path / "bypath" / "host"

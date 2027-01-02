@@ -32,6 +32,13 @@ from neoswga.core.kmer_backend import JellyfishBackend, KmcBackend
 
 logger = logging.getLogger(__name__)
 
+_COMPLEMENT = str.maketrans("ACGT", "TGCA")
+
+
+def _canonical(kmer: str) -> str:
+    """The spelling a canonical table stores: the smaller of the two."""
+    return min(kmer, kmer.translate(_COMPLEMENT)[::-1])
+
 
 def text_table_path(prefix: str, k: int) -> str:
     return f"{prefix}_{k}mer_all.txt"
@@ -290,6 +297,13 @@ def counts_for(
 
     A table, where one exists, still wins. It is the cheaper answer by far on
     every later batch, and the two agree.
+
+    Every spelling is answered with its canonical count. A table stores one of
+    a k-mer and its reverse complement, and both bind the same sites, so the
+    unstored spelling is the same quantity rather than an absent one. It
+    answered 0 until step 2 began delivering reverse complements (audit finding
+    B1, 2026-12-29), and 0 reads as "binds nowhere" to the position scan and as
+    "absent" to the background gate.
     """
     if not kmers:
         return {}
@@ -297,6 +311,7 @@ def counts_for(
     # A k-mer of the wrong length cannot be in a table of this k. Asking KMC
     # about it would fail the whole batch rather than answer the rest.
     usable = {kmer for kmer in kmers if len(kmer) == k}
+    stored_as = {kmer: _canonical(kmer) for kmer in usable}
     if not usable:
         _require_counted(prefix, k)
         return dict.fromkeys(kmers, 0)
@@ -314,11 +329,12 @@ def counts_for(
 
     _require_counted(prefix, k)
 
+    wanted = set(stored_as.values())
     database = _kmc_database(prefix, k)
     if database and KmcBackend().available():
         with tempfile.TemporaryDirectory(prefix="neoswga_kmer_lookup_") as workdir:
-            found = _counts_by_intersection(database, k, usable, workdir)
+            found = _counts_by_intersection(database, k, wanted, workdir)
     else:
-        found = _counts_by_scanning(prefix, k, usable)
+        found = _counts_by_scanning(prefix, k, wanted)
 
-    return {kmer: found.get(kmer, 0) for kmer in kmers}
+    return {kmer: found.get(stored_as.get(kmer, ""), 0) for kmer in kmers}

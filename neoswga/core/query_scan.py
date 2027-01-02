@@ -187,10 +187,8 @@ def count_kmers(
     background count clears the gate it was supposed to face.
 
     A k-mer and its reverse complement are the same quantity, so both spellings
-    receive the canonical count. `counts_for` answers 0 for the spelling a
-    canonical table does not store, which every caller in this package avoids
-    by passing k-mers read from such a table. The two therefore agree on every
-    query the pipeline makes, and this one is the better answer on the rest.
+    receive the canonical count. `counts_for` does the same against a table
+    since 2026-12-29 (audit finding B1), so the two agree on every spelling.
     """
     if not kmers:
         return {}

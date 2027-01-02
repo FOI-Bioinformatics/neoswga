@@ -1291,8 +1291,8 @@ def step2(all_primers=None, validate_prerequisites=True):
 
     # Apply sequence quality filters (Tm, homopolymer, GC clamp, self-dimer, etc.)
     pre_quality_count = len(filtered_rate_df)
-    quality_mask = filtered_rate_df["primer"].apply(filter_module.filter_extra)
-    filtered_rate_df = filtered_rate_df[quality_mask].copy()
+    # In either orientation of each stored k-mer (audit finding B1).
+    filtered_rate_df = filter_module.apply_sequence_rules(filtered_rate_df)
     _funnel["after_thermodynamic"] = len(filtered_rate_df)
     quality_rejected = pre_quality_count - len(filtered_rate_df)
     if quality_rejected > 0:

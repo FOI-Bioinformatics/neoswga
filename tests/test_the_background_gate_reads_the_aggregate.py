@@ -12,6 +12,9 @@ synthetic world below was built there first and its `step2_df.csv` and
 `filter_stats.json` written down; `BASELINE_*` are those numbers. The gate's
 `sum` arithmetic is additionally checked against the pooled formula transcribed
 from the code it replaced, so two independent oracles cover the default.
+Since B1 (2026-12-31) the default table differs from 8e0ff18 by design, so the
+8e0ff18 figures are compared against a fourth run with the B1 rescue switched
+off, and the default against figures recorded for B1.
 
 **The world.** One 14 kb target and two hosts, 40 kb and 2.0 Mb, a factor of
 50 apart. A 60 bp stretch of the target is repeated three times in the SMALL
@@ -70,6 +73,29 @@ BASELINE_FUNNEL = {
     "after_max_primer_cut": 9636,
     "final_candidates": 9636,
 }
+
+#: The same world under the B1 change (2026-12-31): step 2 now judges each
+#: stored k-mer in both orientations and delivers the reverse complement when
+#: only that spelling passes the 3' rules. 2,216 more candidates pass the
+#: sequence stage, the `max_primer` cap of 10,000 now binds, and 1,588 of the
+#: delivered rows are reverse complements. With the rescue switched off
+#: (`STORED_ONLY` below) this tree reproduces BASELINE_TABLE_SHA and
+#: BASELINE_FUNNEL exactly, so B1 is the only thing that moved them.
+#: docs/validation/2026-12-31-a-binding-site-set-is-judged-in-both-orientations.md
+B1_TABLE_SHA = "737a32085e2d4377537d04976fbf2aa5e4862cd753648d114f029d82915eb4f2"
+B1_FUNNEL = {
+    "total_kmers": 13741,
+    "after_fg_frequency": 13741,
+    "after_bg_frequency": 13708,
+    "after_thermodynamic": 11852,
+    "after_gini": 11852,
+    "after_max_primer_cut": 10000,
+    "final_candidates": 10000,
+}
+
+#: The world label whose run judges the stored spelling only, as step 2 did
+#: before B1. It is what the 8e0ff18 figures are compared against.
+STORED_ONLY = "sum-stored-only"
 
 #: How many copies of the shared stretch the small host carries.
 SHARED_COPIES = 3
@@ -194,17 +220,28 @@ def filtered_worlds(tmp_path_factory):
     if not shutil.which("jellyfish") and not shutil.which("kmc"):
         pytest.skip("no k-mer counter available (required for count-kmers)")
 
+    from neoswga.core import filter as filter_module
+
     root = tmp_path_factory.mktemp("bg_aggregate")
     worlds = {}
     for label, overrides in (
         ("absent", {}),
         ("sum", {"background_aggregate": "sum"}),
         ("worst-case", {"background_aggregate": "worst-case"}),
+        (STORED_ONLY, {"background_aggregate": "sum"}),
     ):
         directory = root / label.replace("-", "_")
         directory.mkdir()
         paths, shared = _build_world(directory)
-        data_dir = _run_filter(directory, _params(directory, paths, **overrides))
+        deliverable = filter_module.deliverable_orientation
+        if label == STORED_ONLY:
+            filter_module.deliverable_orientation = lambda primer: (
+                primer if filter_module.filter_extra(primer) else None
+            )
+        try:
+            data_dir = _run_filter(directory, _params(directory, paths, **overrides))
+        finally:
+            filter_module.deliverable_orientation = deliverable
         table, stats = _read_outputs(data_dir)
         worlds[label] = {
             "table": table,
@@ -220,25 +257,34 @@ def filtered_worlds(tmp_path_factory):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("label", ["absent", "sum"])
-def test_the_default_reproduces_the_pre_change_step2_table(filtered_worlds, label):
+def test_the_default_reproduces_the_pre_change_step2_table(filtered_worlds):
     """Every figure step 2 produced before 7b, unchanged, row order included.
 
     Compared against BASELINE_TABLE_SHA, recorded from 8e0ff18, rather than
     against the other new run: two new paths agreeing says nothing about
-    whether either matches what shipped.
+    whether either matches what shipped. Read on the stored-spelling run,
+    because B1 deliberately changed the default table after 7b.
     """
-    table = filtered_worlds[label]["table"]
+    table = filtered_worlds[STORED_ONLY]["table"]
 
     assert len(table) == BASELINE_FUNNEL["final_candidates"]
     assert _baseline_digest(table) == BASELINE_TABLE_SHA
 
 
-@pytest.mark.parametrize("label", ["absent", "sum"])
-def test_the_default_reproduces_the_pre_change_funnel(filtered_worlds, label):
-    stats = filtered_worlds[label]["stats"]
+def test_the_default_reproduces_the_pre_change_funnel(filtered_worlds):
+    stats = filtered_worlds[STORED_ONLY]["stats"]
 
     assert {key: stats[key] for key in BASELINE_FUNNEL} == BASELINE_FUNNEL
+
+
+@pytest.mark.parametrize("label", ["absent", "sum"])
+def test_the_default_reproduces_the_b1_step2_table(filtered_worlds, label):
+    """An absent key and `sum` give one table, the one recorded for B1."""
+    table = filtered_worlds[label]["table"]
+    stats = filtered_worlds[label]["stats"]
+
+    assert {key: stats[key] for key in B1_FUNNEL} == B1_FUNNEL
+    assert _baseline_digest(table) == B1_TABLE_SHA
 
 
 def test_an_absent_key_and_sum_are_one_design_on_a_real_run():
@@ -306,7 +352,8 @@ def test_worst_case_removes_more_at_the_background_gate(filtered_worlds):
     assert worst["total_kmers"] == pooled["total_kmers"]
     assert worst["after_fg_frequency"] == pooled["after_fg_frequency"]
     assert worst["after_bg_frequency"] < pooled["after_bg_frequency"]
-    assert len(filtered_worlds["worst-case"]["table"]) < len(filtered_worlds["sum"]["table"])
+    # Read before the `max_primer` cut, which binds on both runs since B1.
+    assert worst["after_gini"] < pooled["after_gini"]
 
 
 def test_a_candidate_dense_on_the_small_host_is_kept_by_sum_and_dropped_by_worst_case(

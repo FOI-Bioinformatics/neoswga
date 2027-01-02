@@ -33,6 +33,22 @@ All notable changes to NeoSWGA are documented in this file.
   Jaccard overlap with the previous panel is 0.71, 0.85 and 0.66 at 6, 12 and
   24 primers, with mixed effect on coverage and host sites
   (`docs/validation/2026-12-29-stage2-prices-coverage-on-current-counts.md`).
+- **Step 2 judged each k-mer only in the spelling the counter stores.** The
+  counter keeps the lexicographically smaller of a k-mer and its reverse
+  complement. Both bind the same sites, but the GC-clamp and 3'-G/C rules read
+  the 3' end, so survival depended on an alphabetical tie-break. A k-mer whose
+  stored spelling fails those rules is now delivered as its reverse complement
+  when that passes; one that passes as stored is unchanged.
+  `kmer_tables.counts_for` answers both spellings with the canonical count
+  (it answered 0 for the unstored one). `step2_df.csv` can now hold
+  reverse-complement spellings. On wMel against Drosophila (k=12) the sequence
+  stage keeps 10.7% more candidates, 176 of the 2,000 shortlisted are reverse
+  complements, and the delivered panels change (Jaccard 0.50, 0.85 and 0.66 at
+  6, 12 and 24 primers) with similar target coverage and more host sites. On
+  Prevotella against human chr21 the sequence stage keeps 9.1% more, 223 are
+  reverse complements, and the panels at 12 and 24 primers have fewer host
+  sites. Two pairs with opposite signs show no general effect on panel quality
+  (`docs/validation/2026-12-31-a-binding-site-set-is-judged-in-both-orientations.md`).
 
 ### The configured reaction now reaches the optimizer
 

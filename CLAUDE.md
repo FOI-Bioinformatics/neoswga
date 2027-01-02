@@ -71,6 +71,9 @@ count-kmers            filter                 prepare-candidates     optimize
 Files in `data_dir`:
 
 - `step2_df.csv`, `filter_stats.json`: the shortlist and the per-stage funnel.
+  A primer is the stored (canonical) k-mer, or its reverse complement when
+  only that spelling passes the 3' rules (audit B1, 2026-12-31); count lookups
+  answer either spelling.
 - `step3_df.csv`: the candidate pool in a deterministic order. It carries no
   amplification score since 2026-09-05.
 - `step4_improved_df.csv`: up to `max_sets` ALTERNATIVE sets (default 1, so
