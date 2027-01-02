@@ -1,17 +1,20 @@
 #!/bin/zsh
 # usage: prepare.sh <label> <checkout>
-# Copies counted wMel/Drosophila 12-mer tables (count-kmers output under
-# params.json here) into $B1_WORK/<label>, then runs filter and
-# prepare-candidates with neoswga imported from <checkout>.
+# Copies counted 12-mer tables (count-kmers output under the template) into
+# $B1_WORK/<label>, then runs filter and prepare-candidates with neoswga
+# imported from <checkout>. TEMPLATE (default params.json, wMel/Drosophila)
+# and INPUTS (the directory holding its FASTA files) select another pair.
 set -e
 B1=${B1_WORK:?set B1_WORK to a scratch directory}
 PREPARED=${PREPARED:?set PREPARED to a directory holding the counted 12-mer tables}
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
+TEMPLATE=${TEMPLATE:-$(dirname "$0")/params.json}
+INPUTS=${INPUTS:-$REPO/examples/wolbachia_pool_design/input}
 LABEL=$1; CHECKOUT=$2
 D=$B1/$LABEL
 rm -rf $D; mkdir -p $D
 cp -c $PREPARED/*_12mer_all.txt $PREPARED/*_12mer_all.provenance.json $D/
-python - "$D" "$(dirname "$0")/params.json" "$REPO/examples/wolbachia_pool_design/input" <<'PY'
+python - "$D" "$TEMPLATE" "$INPUTS" <<'PY'
 import sys
 d, template, inputs = sys.argv[1:4]
 s = open(template).read().replace("@DATA@", d).replace("@INPUT@", inputs)

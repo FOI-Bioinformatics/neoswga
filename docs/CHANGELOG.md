@@ -44,8 +44,10 @@ All notable changes to NeoSWGA are documented in this file.
   reverse-complement spellings. On wMel against Drosophila (k=12) the sequence
   stage keeps 10.7% more candidates, 176 of the 2,000 shortlisted are reverse
   complements, and the delivered panels change (Jaccard 0.50, 0.85 and 0.66 at
-  6, 12 and 24 primers) with similar target coverage and more host sites on
-  this pair
+  6, 12 and 24 primers) with similar target coverage and more host sites. On
+  Prevotella against human chr21 the sequence stage keeps 9.1% more, 223 are
+  reverse complements, and the panels at 12 and 24 primers have fewer host
+  sites. Two pairs with opposite signs show no general effect on panel quality
   (`docs/validation/2026-12-31-a-binding-site-set-is-judged-in-both-orientations.md`).
 
 ### The configured reaction now reaches the optimizer

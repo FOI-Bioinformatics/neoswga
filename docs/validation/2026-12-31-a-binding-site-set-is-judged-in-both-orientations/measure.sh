@@ -1,6 +1,6 @@
 #!/bin/zsh
 # usage: measure.sh <label> <checkout>
-# Runs a default `optimize` on b1/<label> at n = 6, 12, 24 with neoswga from
+# Runs a default `optimize` on $B1_WORK/<label> at n = 6, 12, 24 with neoswga from
 # <checkout>, then evaluates each delivered set 0 with the branch's evaluate-set.
 set -e
 B1=${B1_WORK:?set B1_WORK to a scratch directory}

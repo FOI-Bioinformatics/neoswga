@@ -1,7 +1,8 @@
 # A binding-site set is judged in both orientations
 
-Measured 31 December 2026 on this machine (Apple silicon, 18 GB), branch
-`fix/filter-3prime-orientation` against `main` at `8487732`. Audit finding B1
+Measured 31 December 2026 (wMel against *Drosophila*) and 2 January 2027
+(*Prevotella* against human chr21) on this machine (Apple silicon, 18 GB),
+branch `fix/filter-3prime-orientation` against `main` at `8487732`. Audit finding B1
 in [the 2026-12-29 audit](2026-12-29-chemistry-and-optimisation-audit.md).
 
 ## The defect
@@ -124,22 +125,76 @@ branch took 75.8 s with a 2.78 GB peak.
 
 Wall time of `optimize` is unchanged (8.1-13.0 s on both).
 
+## Measurement: *Prevotella* against human chr21
+
+The same settings with the GC window moved to the target (genome GC 0.41,
+window 0.26-0.56; `params_prevotella.json` here). The tables were counted
+fresh from `tests/validation/genomes/prevotella.fna` and `human_chr21.fna`
+with jellyfish. Every refinement stopped on `evaluation_limit` after 10,000
+evaluations. The first branch run at 24 primers was made while the machine
+was swapping: it took 506 s and its refinement stopped on the 10 s clock after
+7,091 evaluations. A re-run once memory had recovered stopped on
+`evaluation_limit` in 25 s and delivered the same 24 primers, so the clock did
+not decide that panel; the table gives the re-run.
+
+### Step 2
+
+| | main | branch |
+|---|---|---|
+| k-mers loaded | 2,027,086 | 2,027,086 |
+| after background gate | 1,807,538 | 1,807,538 |
+| after sequence rules | 1,120,362 | 1,222,053 (+9.1%) |
+| after Gini | 94,221 | 99,986 |
+| shortlist | 2,000 | 2,000 |
+| reverse-complement spellings in shortlist | 0 | 223 |
+| 3' base A / C / G / T | 0.508 / 0.228 / 0.182 / 0.082 | 0.453 / 0.211 / 0.191 / 0.145 |
+| `filter` user CPU time, peak RSS | 114.0 s, 2.51 GB | 133.5 s, 2.80 GB |
+
+Wall time is not given for this pair: the branch arm ran at 51% CPU under
+memory pressure from other programs (317 s against 152 s). User CPU time rises
+by 17%.
+
+The shortlists share 1,777 of 2,000 binding-site sets (Jaccard 0.80). The 223
+that entered and the 223 they displaced do not differ on step 2's counts
+(median 3 target sites and 0 host sites for both; mean host sites 0.4 against
+0.5). Chromosome 21 is 47 Mb, so most candidates have no host site in it.
+
+### Delivered panels
+
+| n | arm | fg_coverage | host sites | selectivity ratio | max gap (bp) | gap Gini | host sites/Mb | reverse-complement primers | Jaccard |
+|---|---|---|---|---|---|---|---|---|---|
+| 6 | main | 0.4230 | 4 | 104.0 | 101,225 | 0.661 | 0.028 | 0/6 | |
+| 6 | branch | 0.4230 | 4 | 104.0 | 101,225 | 0.661 | 0.028 | 0/6 | 1.00 |
+| 12 | main | 0.4653 | 11 | 49.18 | 117,174 | 0.702 | 0.077 | 0/12 | |
+| 12 | branch | 0.4700 | 7 | 66.14 | 117,174 | 0.648 | 0.049 | 1/12 | 0.50 |
+| 24 | main | 0.5194 | 18 | 32.94 | 44,298 | 0.676 | 0.125 | 0/24 | |
+| 24 | branch | 0.5298 | 11 | 46.64 | 43,457 | 0.616 | 0.077 | 1/24 | 0.60 |
+
+The main panels used one candidate the branch displaced at n=12 and three at
+n=24; each branch panel carries one candidate that is new to the shortlist.
+Host counts on chromosome 21 are small, so a difference of a few sites is
+within what a different search path produces.
+
 ## Reading
 
 - The change is a correctness repair. A binding-site set's survival no longer
   depends on which spelling sorts first, and the 3'-base composition of the
   shortlist moves away from the counter's tie-break (T at the 3' end rises
   from 8.6% to 12.8%).
-- On this pair, the delivered panels have similar target coverage and more
-  host sites at all three sizes (+28%, +5% and +17%), with a larger worst gap
-  at 12 and 24 primers. This is one genome pair, so no general effect on panel
-  quality is shown either way.
-- Only one delivered primer, at n=6, is a reverse complement. The panels
-  change mainly through the `max_primer` cut. Rescued candidates rank above
-  176 others on step 2's ranking and take their places, and the main panels
-  used one of the displaced candidates at n=12 and two at n=24. The search
-  then took a different path. The order of the shared candidates in
-  `step3_df.csv` is unchanged.
+- The two pairs disagree on the delivered panels. On wMel against
+  *Drosophila* the branch panels have similar target coverage and more host
+  sites at all three sizes (+28%, +5% and +17%), with a larger worst gap at 12
+  and 24 primers. On *Prevotella* against chromosome 21 the panel at 6 primers
+  is identical, and at 12 and 24 primers the branch panels have slightly
+  higher target coverage and fewer host sites (7 against 11, 11 against 18),
+  on small host counts. Two pairs with opposite signs show no general effect
+  on panel quality in either direction.
+- On both pairs at most one delivered primer is a reverse complement. The
+  panels change mainly through the `max_primer` cut: rescued candidates rank
+  above others on step 2's ranking and take their places (176 on wMel, 223 on
+  *Prevotella*), and the main panels used one to three of the displaced
+  candidates. The search then took a different path. The order of the shared
+  candidates in `step3_df.csv` is unchanged.
 - The difference between "better on step 2's figures" and "more host sites in
   the delivered panel" is a property of the cut and the search, not of the
   rescued oligos. It is the same sensitivity the O1 record found: the panel
@@ -162,6 +217,11 @@ python $R/table.py                                # delivered-panel table above
 python $R/displaced.py                            # candidates that entered and left
 python $R/baseline_subset.py                      # the background-aggregate world, rescue off and on
 ```
+
+For the second pair, count the two genomes in `tests/validation/genomes/` into
+a separate `PREPARED` under `params_prevotella.json`, use a fresh `B1_WORK`,
+and set `TEMPLATE=$R/params_prevotella.json INPUTS=tests/validation/genomes`
+(absolute paths) before `prepare.sh`; the other commands are unchanged.
 
 `PREPARED` is a directory holding `wmel_12mer_all.txt` and
 `drosophila_12mer_all.txt` with their provenance records, from `count-kmers`
